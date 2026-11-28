@@ -4,7 +4,7 @@ import { Integrity, Platform, Process, TrustBar } from './Sections';
 import { Audiences, CtaBand, Faq, LuxFooter } from './Closing';
 import Manifesto from './Manifesto';
 import { Marquee, Preloader } from './fx';
-import { ScrollProgress, StatsBand } from './extras';
+import { ScrollProgress } from './extras';
 
 interface Props {
   onCandidate: () => void;
@@ -22,7 +22,6 @@ export default function Landing({ onCandidate, onRecruiter }: Props) {
         <Hero onCandidate={onCandidate} onRecruiter={onRecruiter} />
         <Marquee words={['Aptitude', 'Communication', 'AI literacy', 'Interviews', 'Coding']} />
         <TrustBar />
-        <StatsBand />
         <Manifesto />
         <Platform />
         <Process />
