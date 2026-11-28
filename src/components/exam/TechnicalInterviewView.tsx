@@ -63,6 +63,12 @@ const TechnicalInterviewView = ({ sessionId, durationMin, questions, onQuestions
   const chunksRef = useRef<Blob[]>([]);
 
   const question = questions[currentIndex];
+  // roughly three minutes per question, never less than the configured length
+  const interviewMinutes = Math.max(durationMin, questions.length * 3);
+  const beginInterview = () => {
+    setTimeLeft(interviewMinutes * 60);
+    setStage('interview');
+  };
   const maxPoints = useMemo(() => questions.reduce((sum, item) => sum + item.points, 0), [questions]);
 
   const finish = () => {
@@ -209,7 +215,7 @@ const TechnicalInterviewView = ({ sessionId, durationMin, questions, onQuestions
             Start with your <em className="lx-text-gold">CV.</em>
           </h1>
           <p className="mt-5 text-lg leading-8 text-white/55">
-            Hirex reads your CV and writes hard interview questions about your own projects and skills. You hear each question aloud and answer by voice.
+            Hirex reads your CV and runs a real interview: you introduce yourself, walk through your projects in depth, then face DSA, DBMS and CS-fundamentals questions. You hear each question aloud and answer by voice.
           </p>
 
           <label
@@ -256,20 +262,20 @@ const TechnicalInterviewView = ({ sessionId, durationMin, questions, onQuestions
                   ))}
                 </div>
               )}
-              <p className="mt-5 text-sm text-white/55">{questions.length} questions ready · {durationMin} minutes · all hard level</p>
+              <p className="mt-5 text-sm text-white/55">{questions.length} questions · about {interviewMinutes} minutes · introduction, projects, DSA, DBMS and CS fundamentals</p>
             </div>
           )}
 
           <div className="mt-8 flex flex-wrap items-center gap-4">
             <button
-              onClick={() => setStage('interview')}
+              onClick={beginInterview}
               disabled={!cvName || parsing}
               className="lx-btn-gold inline-flex h-12 items-center gap-2 rounded-full px-8 text-[.92rem] disabled:cursor-not-allowed disabled:opacity-40"
             >
               Begin interview <ArrowRight className="h-4 w-4" />
             </button>
             {!cvName && (
-              <button onClick={() => setStage('interview')} disabled={parsing || !questions.length} className="text-sm text-white/45 underline-offset-4 hover:text-ivory hover:underline disabled:opacity-40">
+              <button onClick={beginInterview} disabled={parsing || !questions.length} className="text-sm text-white/45 underline-offset-4 hover:text-ivory hover:underline disabled:opacity-40">
                 Skip and use general questions
               </button>
             )}
