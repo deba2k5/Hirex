@@ -27,6 +27,13 @@ export function Reveal({
   );
 }
 
+const defaultPosition = (src: string) => (/vapor/.test(src) ? 'right top' : /spotlight/.test(src) ? '70% 45%' : /wire-face/.test(src) ? '78% 62%' : 'right bottom');
+
+const maskStyle = (shape: string) => {
+  const m = `radial-gradient(${shape}, #000 42%, transparent 84%)`;
+  return { WebkitMaskImage: m, maskImage: m };
+};
+
 /** A card with a soft champagne spotlight that follows the pointer, and an optional background photo. */
 export function SpotlightCard({
   children,
@@ -36,7 +43,7 @@ export function SpotlightCard({
   children: ReactNode;
   className?: string;
   /** a background photograph: src, how it sits in the card, and its tone */
-  photo?: { src: string; className?: string; tone?: 'ivory' | 'gold' };
+  photo?: { src: string; className?: string; tone?: 'ivory' | 'gold'; position?: string; opacity?: number; mask?: string };
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const onMove = (e: MouseEvent<HTMLDivElement>) => {
@@ -53,16 +60,23 @@ export function SpotlightCard({
       className={`group relative isolate overflow-hidden rounded-3xl border border-white/[.08] bg-ink-900/70 transition-colors duration-500 hover:border-champagne/30 ${className}`}
     >
       {photo && (
-        <img
-          src={photo.src}
-          alt=""
-          aria-hidden="true"
-          loading="lazy"
-          decoding="async"
-          className={`pointer-events-none absolute z-0 max-w-none transition-all duration-[900ms] ease-out group-hover:scale-[1.05] group-hover:opacity-90 ${
-            photo.tone === 'ivory' ? 'lx-tone-ivory' : 'lx-tone-gold'
-          } ${photo.className ?? ''}`}
-        />
+        <>
+          {/* The photograph always fills the card exactly (object-cover), so it can never overflow or leave an edge.
+              Screen-blending drops the picture's own dark backdrop, and the scrim keeps the copy legible. */}
+          <img
+            src={photo.src}
+            alt=""
+            aria-hidden="true"
+            loading="lazy"
+            decoding="async"
+            style={{ objectPosition: photo.position ?? defaultPosition(photo.src), opacity: photo.opacity ?? 0.78, ...maskStyle(photo.mask ?? 'ellipse 92% 88% at 84% 90%') }}
+            className={`pointer-events-none absolute inset-0 z-0 h-full w-full max-w-none object-cover mix-blend-screen transition-all duration-[900ms] ease-out group-hover:scale-[1.04] group-hover:opacity-100 ${
+              photo.tone === 'ivory' ? 'lx-tone-ivory' : 'lx-tone-gold'
+            }`}
+          />
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0 bg-gradient-to-r from-ink-900/90 via-ink-900/40 to-transparent" />
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0 bg-gradient-to-t from-ink-900/70 via-transparent to-transparent" />
+        </>
       )}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0 bg-gradient-to-b from-white/[.04] to-transparent" />
       <div

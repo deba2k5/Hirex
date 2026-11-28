@@ -273,7 +273,7 @@ const CompanySelect = ({ onSessionReady, onBack, onReports }: CompanySelectProps
               <motion.div key={s.key} layout initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.96 }} transition={{ duration: 0.4, delay: (i % 3) * 0.06 }}>
                 <SpotlightCard
                   className="h-full min-h-[22rem]"
-                  photo={{ src: s.photo, tone: 'gold', className: `${s.photoClass} [mask-image:linear-gradient(200deg,#000_30%,transparent_85%)]` }}
+                  photo={{ src: s.photo, tone: 'gold', opacity: 0.5, mask: 'ellipse 40% 58% at 100% 52%', className: `${s.photoClass} [mask-image:linear-gradient(200deg,#000_30%,transparent_85%)]` }}
                 >
                   <div className="flex h-full flex-col p-7">
                     <div className="flex items-start justify-between">
@@ -287,8 +287,8 @@ const CompanySelect = ({ onSessionReady, onBack, onReports }: CompanySelectProps
                       )}
                     </div>
 
-                    <h2 className="mt-7 font-display text-[1.9rem] leading-[1.05] text-ivory">{s.title}</h2>
-                    <p className="mt-3 text-[.93rem] leading-6 text-white/55">{s.blurb}</p>
+                    <h2 className="mt-7 font-display text-[1.9rem] leading-[1.05] text-ivory [text-shadow:0_1px_14px_rgba(6,7,10,.95)]">{s.title}</h2>
+                    <p className="mt-3 text-[.93rem] leading-6 text-white/60 [text-shadow:0_1px_14px_rgba(6,7,10,.95)]">{s.blurb}</p>
 
                     {b && b.pct !== null && (
                       <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-white/10"><motion.div className="h-full rounded-full bg-gradient-to-r from-champagne-deep to-champagne-light" initial={{ width: 0 }} animate={{ width: `${Math.max(3, b.pct)}%` }} transition={{ duration: 0.9, delay: 0.2 }} /></div>
