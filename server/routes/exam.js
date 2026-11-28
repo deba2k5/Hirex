@@ -1,4 +1,5 @@
 import { groqEnabled, groqJson, groqTranscribe } from '../lib/groq.js';
+import { scoreResponse } from '../lib/scoring.js';
 import express from 'express';
 import { ObjectId } from 'mongodb';
 import { getDb, getSnapshotBucket, getRecordingBucket } from '../db.js';
@@ -81,16 +82,20 @@ router.get('/sessions/:id/report', requireAuth, loadOwnedSession, asyncHandler(a
   const session = req.session;
   const rounds = session.section ? [session.section] : ROUND_ORDER;
   const [questions, responses, violations] = await Promise.all([
-    req.db.collection('questionBank').find({ companyId: session.companyId, round: { $in: rounds } }).project({
-      _id: 1, round: 1, prompt: 1, category: 1, subtopic: 1, points: 1, correctAnswer: 1,
+    req.db.collection('questionBank').find({ companyId: session.companyId, round: { $in: rounds }, $or: [{ sessionId: { $exists: false } }, { sessionId: session._id }] }).project({
+      _id: 1, round: 1, prompt: 1, category: 1, subtopic: 1, points: 1, correctAnswer: 1, sessionId: 1,
     }).toArray(),
     req.db.collection('examResponses').find({ sessionId: session._id }).sort({ createdAt: 1 }).toArray(),
     req.db.collection('violations').find({ sessionId: session._id }).project({ type: 1, severity: 1, message: 1, createdAt: 1 }).sort({ createdAt: 1 }).toArray(),
   ]);
   const responseByQuestion = new Map();
   for (const response of responses) responseByQuestion.set(String(response.questionId), response);
+  // generated interview questions replace the generic ones for that session
+  const hasOwn = questions.some((q) => q.sessionId);
+  const reportQuestions = hasOwn ? questions.filter((q) => q.sessionId || q.round !== 'technical_interview') : questions;
+  const ended = ['submitted', 'auto_submitted'].includes(session.status) || req.role === 'recruiter';
   const summary = new Map();
-  const questionReport = questions.map((question) => {
+  const questionReport = reportQuestions.map((question) => {
     const response = responseByQuestion.get(String(question._id));
     const topic = question.category || question.round;
     const subtopic = question.subtopic || 'General';
@@ -112,7 +117,7 @@ router.get('/sessions/:id/report', requireAuth, loadOwnedSession, asyncHandler(a
       subtopic,
       answered: Boolean(response?.answer?.trim()),
       answer: response?.answer ?? '',
-      correctAnswer: question.correctAnswer ?? null,
+      correctAnswer: ended ? question.correctAnswer ?? null : null,
       result: !response?.answer?.trim() ? 'unanswered' : response?.score >= (question.points ?? 0) && (question.points ?? 0) > 0 ? 'correct' : 'review',
       score: response?.score ?? 0,
       maxScore: question.points ?? 0,
@@ -285,17 +290,41 @@ router.post('/sessions/:id/responses', requireAuth, loadOwnedSession, asyncHandl
   const { responses } = req.body ?? {};
   if (!Array.isArray(responses)) return res.status(400).json({ error: 'invalid_input' });
   if (responses.length === 0) return res.json({ ok: true });
+  if (responses.length > 200) return res.status(413).json({ error: 'too_many_responses' });
 
-  const docs = responses.map((r) => ({
-    sessionId: req.session._id,
-    questionId: r.questionId ? new ObjectId(r.questionId) : null,
-    round: r.round,
-    answer: r.answer ?? '',
-    score: typeof r.score === 'number' ? r.score : 0,
-    createdAt: new Date(),
-  }));
+  const ids = [];
+  for (const r of responses) {
+    try {
+      ids.push(new ObjectId(String(r.questionId)));
+    } catch {
+      return res.status(400).json({ error: 'invalid_input', detail: 'Each response needs a valid questionId.' });
+    }
+  }
+  const questions = await req.db.collection('questionBank').find({ _id: { $in: ids } }).toArray();
+  const byId = new Map(questions.map((q) => [String(q._id), q]));
 
-  await req.db.collection('examResponses').insertMany(docs);
+  // Scores come from the server only: any `score` sent by the browser is ignored.
+  const docs = [];
+  for (const r of responses) {
+    const q = byId.get(String(r.questionId));
+    if (!q) continue;
+    // a question must belong to this candidate's company, or to this very session (generated interview questions)
+    const ownsIt = String(q.companyId) === String(req.session.companyId) && (!q.sessionId || String(q.sessionId) === String(req.session._id));
+    if (!ownsIt) continue;
+    const answer = String(r.answer ?? '').slice(0, 60000);
+    docs.push({
+      sessionId: req.session._id,
+      questionId: q._id,
+      round: q.round,
+      answer,
+      score: await scoreResponse(req.db, req.session, q, answer),
+      createdAt: new Date(),
+    });
+  }
+  if (docs.length) {
+    await req.db.collection('examResponses').deleteMany({ sessionId: req.session._id, questionId: { $in: docs.map((d) => d.questionId) } });
+    await req.db.collection('examResponses').insertMany(docs);
+  }
   res.json({ ok: true });
 }));
 
@@ -392,7 +421,7 @@ router.post('/sessions/:id/cv', requireAuth, loadOwnedSession, asyncHandler(asyn
     }
     await req.db.collection('questionBank').deleteMany({ sessionId: req.session._id });
     await req.db.collection('questionBank').insertMany(generatedQuestionDocs);
-    const generatedQuestions = generatedQuestionDocs.map(({ _id, companyId, sessionId, ...question }) => ({
+    const generatedQuestions = generatedQuestionDocs.map(({ _id, companyId, sessionId, correctAnswer, ...question }) => ({
       ...question,
       id: String(_id),
     }));
@@ -407,10 +436,21 @@ router.post('/sessions/:id/cv', requireAuth, loadOwnedSession, asyncHandler(asyn
 
 // Mirrors the (superseded) Supabase plan's record_round_score RPC.
 router.post('/sessions/:id/round-score', requireAuth, loadOwnedSession, asyncHandler(async (req, res) => {
-  const { round, score, pct } = req.body ?? {};
-  if (!ROUND_ORDER.includes(round) || typeof score !== 'number' || typeof pct !== 'number') {
+  const { round } = req.body ?? {};
+  if (!ROUND_ORDER.includes(round)) {
     return res.status(400).json({ error: 'invalid_input' });
   }
+
+  // The score is recomputed here from the saved responses; the browser's own numbers are ignored.
+  const own = await req.db.collection('questionBank').find({ companyId: req.session.companyId, round, sessionId: req.session._id }).project({ _id: 1, points: 1 }).toArray();
+  const shared = own.length ? own : await req.db.collection('questionBank').find({ companyId: req.session.companyId, round, sessionId: { $exists: false } }).project({ _id: 1, points: 1 }).toArray();
+  const roundIds = new Set(shared.map((q) => String(q._id)));
+  const saved = await req.db.collection('examResponses').find({ sessionId: req.session._id }).sort({ createdAt: 1 }).toArray();
+  const latest = new Map();
+  for (const r of saved) if (roundIds.has(String(r.questionId))) latest.set(String(r.questionId), r);
+  const maxPoints = shared.reduce((sum, q) => sum + (q.points ?? 0), 0);
+  const score = Math.round([...latest.values()].reduce((sum, r) => sum + (r.score ?? 0), 0) * 10) / 10;
+  const pct = maxPoints ? Math.round((score / maxPoints) * 100) : 0;
 
   const fieldSet = {
     [`${round}Score`]: score,

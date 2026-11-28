@@ -1,10 +1,10 @@
 import express from 'express';
-import crypto from 'node:crypto';
 import { ObjectId } from 'mongodb';
 import { getDb } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
 import { groqChat, groqEnabled, groqJson } from '../lib/groq.js';
+import { PUBLIC_GENERATED, testKey } from '../lib/codeKey.js';
 import { SUPPORTED, fixEscapes, normalizeOutput, runCode, withHarness } from '../lib/runner.js';
 
 const router = express.Router();
@@ -38,7 +38,6 @@ async function ownedSession(db, req, sessionId) {
 }
 
 /* ----------------------------------------------------------------- generated hidden tests */
-const testKey = (q) => crypto.createHash('sha1').update(`${q.prompt}\n${q.description ?? ''}`).digest('hex');
 
 /**
  * Hidden tests: Groq writes a reference solution + inputs; the reference is run to produce the expected outputs,
@@ -58,13 +57,13 @@ async function ensureTests(db, q) {
         `Problem: ${q.prompt}\n${q.description}\nInput format: ${q.inputFormat}\nOutput format: ${q.outputFormat}\n` +
           `Constraints: ${(q.constraints ?? []).join('; ')}\nExamples:\n${examples.map((e, i) => `#${i + 1} input:\n${e.input}\noutput:\n${e.output}`).join('\n')}\n\n` +
           `Return {"solution": "<complete Python 3 program reading stdin and printing stdout, correct and efficient>", "tests": ["<stdin text>", ...]} ` +
-          `with exactly 8 tests. Tests must follow the input format exactly, stay SMALL (n at most 30) so a brute-force check is possible, ` +
+          `with exactly 12 tests. Tests must follow the input format exactly, stay SMALL (n at most 30) so a brute-force check is possible, ` +
           `and cover edge cases: minimum size, duplicates, all-equal values, unreachable or impossible cases, zeros, and one larger random case. ` +
           `Use \\n for line breaks inside the JSON strings.`,
         { maxTokens: 4000 },
       );
       const solution = String(ai.solution ?? '');
-      const inputs = (Array.isArray(ai.tests) ? ai.tests : []).map(String).filter((t) => t.trim()).slice(0, 10);
+      const inputs = (Array.isArray(ai.tests) ? ai.tests : []).map(String).filter((t) => t.trim()).slice(0, 14);
       if (!solution || inputs.length < 3) continue;
 
       // the reference must reproduce every example
@@ -81,9 +80,9 @@ async function ensureTests(db, q) {
       const tests = [];
       for (const input of inputs) {
         const r = await runCode({ language: 'Python', code: solution, stdin: input.endsWith('\n') ? input : `${input}\n` });
-        if (r.ok && r.stdout.trim()) tests.push({ input, output: normalizeOutput(r.stdout) });
+        if (r.ok && r.stdout.trim()) tests.push({ input, output: normalizeOutput(r.stdout), public: tests.length < PUBLIC_GENERATED });
       }
-      if (tests.length >= 3) {
+      if (tests.length >= 5) {
         await db.collection('codeTests').updateOne({ key }, { $set: { key, prompt: q.prompt, tests, createdAt: new Date() } }, { upsert: true });
         return tests;
       }
@@ -123,13 +122,18 @@ router.post('/judge', requireAuth, asyncHandler(async (req, res) => {
   if (!q) return res.status(404).json({ error: 'question_not_found' });
 
   const program = withHarness(language, code, q);
-  const examples = (q.examples ?? []).map((e, i) => ({ name: `Sample ${i + 1}`, input: fixEscapes(e.input), output: fixEscapes(e.output), hidden: false }));
-  const hiddenTests = samplesOnly ? [] : (await ensureTests(db, q)).map((t, i) => ({ name: `Hidden ${i + 1}`, input: t.input, output: t.output, hidden: true }));
-  const cases = [...examples, ...hiddenTests];
+  const examples = (q.examples ?? []).map((e, i) => ({ name: `Public ${i + 1}`, input: fixEscapes(e.input), output: fixEscapes(e.output), hidden: false }));
+  const generated = await ensureTests(db, q);
+  let pubN = examples.length;
+  let hidN = 0;
+  const generatedCases = generated.map((t) => (t.public ? { name: `Public ${++pubN}`, input: t.input, output: t.output, hidden: false } : { name: `Hidden ${++hidN}`, input: t.input, output: t.output, hidden: true }));
+  // "Run samples" only runs the public cases; "Submit" runs everything
+  const cases = [...examples, ...generatedCases].filter((c) => !samplesOnly || !c.hidden);
 
   if (!code.trim()) {
     const empty = cases.map((c) => ({ name: c.name, hidden: c.hidden, passed: false, status: 'No code submitted', timeMs: null }));
-    return res.json({ passed: 0, total: empty.length, fraction: 0, results: empty });
+    const pubE = empty.filter((r) => !r.hidden).length;
+    return res.json({ passed: 0, total: empty.length, fraction: 0, summary: { public: { passed: 0, total: pubE }, hidden: { passed: 0, total: empty.length - pubE } }, results: empty });
   }
 
   const results = [];
@@ -181,7 +185,18 @@ router.post('/judge', requireAuth, asyncHandler(async (req, res) => {
       createdAt: new Date(),
     });
   }
-  res.json({ passed, total, fraction: total ? passed / total : 0, results });
+  const pub = results.filter((r) => !r.hidden);
+  const hid = results.filter((r) => r.hidden);
+  res.json({
+    passed,
+    total,
+    fraction: total ? passed / total : 0,
+    summary: {
+      public: { passed: pub.filter((r) => r.passed).length, total: pub.length },
+      hidden: { passed: hid.filter((r) => r.passed).length, total: hid.length },
+    },
+    results,
+  });
 }));
 
 /* ----------------------------------------------------------------- POST /api/code/assist */

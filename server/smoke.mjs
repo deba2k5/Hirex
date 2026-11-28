@@ -171,6 +171,23 @@ try {
   r = await call('POST', '/api/code/judge', { token: candidateToken, body: { sessionId: cs.data?.sessionId, questionId: codingQs[0]?.id, language: 'Python', code: '', samplesOnly: true } });
   check('empty code scores zero', r.status === 200 && r.data?.passed === 0 && r.data?.total > 0, `HTTP ${r.status} ${JSON.stringify(r.data).slice(0, 120)}`);
 
+  console.log('\nScoring and answer keys');
+  const keyed = (await call('GET', `/api/question-bank?companyId=${company.id}&round=aptitude`)).data?.questions ?? [];
+  check('question API never sends answer keys', keyed.length > 0 && keyed.every((x) => x.correctAnswer == null));
+  const guessSession = (await call('POST', '/api/exam/sessions', { token: candidateToken, body: { companyId: company.id, section: 'english' } })).data?.sessionId;
+  const eq = ((await call('GET', `/api/question-bank?companyId=${company.id}&round=english`)).data?.questions ?? []).find((x) => x.qtype === 'mcq');
+  if (eq && guessSession) {
+    await call('POST', `/api/exam/sessions/${guessSession}/responses`, { token: candidateToken, body: { responses: [{ questionId: eq.id, round: 'english', answer: 'not a real option', score: 9999 }] } });
+    const rep = (await call('GET', `/api/exam/sessions/${guessSession}/report`, { token: candidateToken })).data?.report;
+    const row = rep?.questions?.find((x) => x.id === eq.id);
+    check('a score claimed by the browser is ignored', row && row.score === 0, JSON.stringify(row));
+    check('answer key stays hidden while the exam is running', row && row.correctAnswer === null);
+  }
+  const cq = ((await call('GET', `/api/question-bank?companyId=${company.id}&round=coding1`)).data?.questions ?? [])[0];
+  const cj = await call('POST', '/api/exam/sessions', { token: candidateToken, body: { companyId: company.id, section: 'coding1' } });
+  const judged = await call('POST', '/api/code/judge', { token: candidateToken, body: { sessionId: cj.data?.sessionId, questionId: cq?.id, language: 'Python', code: 'print(0)' } });
+  check('coding judge reports public and hidden tests separately', judged.status === 200 && judged.data?.summary?.public?.total > 0 && judged.data?.summary?.hidden?.total > 0, JSON.stringify(judged.data?.summary));
+
   console.log('\nPresence');
   r = await call('POST', '/api/auth/heartbeat', { token: candidateToken, body: { page: 'select_company' } });
   check('candidate heartbeat is accepted', r.status === 200, `HTTP ${r.status}`);

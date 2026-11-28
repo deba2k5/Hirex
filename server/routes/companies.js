@@ -2,6 +2,7 @@ import express from 'express';
 import { ObjectId } from 'mongodb';
 import { getDb } from '../db.js';
 import { fixEscapes } from '../lib/runner.js';
+import { testKey } from '../lib/codeKey.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
 
 const router = express.Router();
@@ -69,7 +70,16 @@ router.get('/question-bank', asyncHandler(async (req, res) => {
   }
 
   const db = await getDb();
-  const questions = await db.collection('questionBank').find({ companyId: companyObjectId, round }).toArray();
+  const questions = await db.collection('questionBank').find({ companyId: companyObjectId, round, sessionId: { $exists: false } }).toArray();
+  // real public / hidden test counts for coding problems (from the generated, validated tests)
+  const counts = new Map();
+  for (const q of questions.filter((x) => x.qtype === 'coding')) {
+    const cached = await db.collection('codeTests').findOne({ key: testKey(q) });
+    if (cached?.tests?.length) {
+      const pubGen = cached.tests.filter((t) => t.public).length;
+      counts.set(String(q._id), { visible: (q.examples?.length ?? 0) + pubGen, hidden: cached.tests.length - pubGen });
+    }
+  }
   res.json({
     questions: questions.map((q) => ({
       id: q._id.toString(),
@@ -79,7 +89,8 @@ router.get('/question-bank', asyncHandler(async (req, res) => {
       subtopic: q.subtopic ?? q.qtype ?? null,
       prompt: q.prompt,
       options: q.options ?? null,
-      correctAnswer: q.correctAnswer ?? null,
+      // answer keys never leave the server; scoring happens in routes/exam.js
+      correctAnswer: null,
       points: q.points,
       passage: q.passage ?? null,
       audioText: q.audioText ?? null,
@@ -89,8 +100,8 @@ router.get('/question-bank', asyncHandler(async (req, res) => {
       outputFormat: q.outputFormat ?? null,
       constraints: q.constraints ?? [],
       examples: (q.examples ?? []).map((e) => ({ ...e, input: fixEscapes(e.input), output: fixEscapes(e.output) })),
-      visibleTestCases: q.visibleTestCases ?? 0,
-      hiddenTestCases: q.hiddenTestCases ?? 0,
+      visibleTestCases: counts.get(String(q._id))?.visible ?? (q.examples?.length ?? 0),
+      hiddenTestCases: counts.get(String(q._id))?.hidden ?? 0,
       supportedLanguages: q.supportedLanguages ?? [],
       starterCode: q.starterCode ? Object.fromEntries(Object.entries(q.starterCode).map(([k, v]) => [k, fixEscapes(v)])) : null,
       mode: q.mode ?? null,

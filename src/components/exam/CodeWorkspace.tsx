@@ -5,7 +5,7 @@ import { cpp } from '@codemirror/lang-cpp';
 import { java } from '@codemirror/lang-java';
 import { createTheme } from '@uiw/codemirror-themes';
 import { tags as t } from '@lezer/highlight';
-import { Bot, Bug, Check, CheckCircle2, ChevronDown, Clock, Copy, Loader2, Play, RotateCcw, Send, Sparkles, XCircle, Zap } from 'lucide-react';
+import { Bot, Bug, Check, CheckCircle2, ChevronDown, Clock, Copy, Loader2, Lock, Play, RotateCcw, Send, Sparkles, XCircle, Zap } from 'lucide-react';
 import { apiGet, apiPost } from '@/lib/api';
 import type { QuestionBankRow } from '@/lib/examRounds';
 
@@ -388,7 +388,9 @@ const CodeWorkspace = ({ sessionId, title, durationMin, questions, onSubmit }: P
                     ))}
                   </div>
                 )}
-                <p className="text-[.78rem] text-white/40">Your solution is also checked against {q.hiddenTestCases ?? 'additional'} hidden test cases of varying difficulty.</p>
+                <p className="rounded-2xl border border-white/10 bg-white/[.03] p-4 text-[.8rem] leading-6 text-white/55">
+                  <span className="text-ivory">{q.visibleTestCases || q.examples?.length || 0} public</span> test cases show their input and expected output. <span className="text-ivory">{q.hiddenTestCases ? `${q.hiddenTestCases} hidden` : 'Additional hidden'}</span> cases only report pass or fail. Your score is the share of all cases you pass.
+                </p>
               </div>
             ) : (
               <div className="flex min-h-0 flex-1 flex-col">
@@ -484,7 +486,7 @@ const CodeWorkspace = ({ sessionId, title, durationMin, questions, onSubmit }: P
                     {consoleTab === tab && <span className="absolute inset-x-3 bottom-0 h-0.5 rounded bg-champagne" />}
                   </button>
                 ))}
-                {shownTests && <span className={`ml-auto mr-2 rounded-full px-3 py-1 text-[.7rem] font-semibold ${shownTests.fraction === 1 ? 'bg-emerald-400/15 text-emerald-300' : 'bg-red-400/10 text-red-300'}`}>{shownTests.passed}/{shownTests.total} passed</span>}
+                {shownTests && <span className={`ml-auto mr-2 rounded-full px-3 py-1 text-[.7rem] font-semibold ${shownTests.fraction === 1 ? 'bg-emerald-400/15 text-emerald-300' : 'bg-red-400/10 text-red-300'}`}>{shownTests.passed}/{shownTests.total} passed{shownTests.total - shownTests.passed > 0 ? ` · ${shownTests.total - shownTests.passed} failed` : ''}</span>}
               </div>
 
               <div className="min-h-[170px] p-4">
@@ -517,33 +519,56 @@ const CodeWorkspace = ({ sessionId, title, durationMin, questions, onSubmit }: P
                 )}
 
                 {consoleTab === 'tests' && (
-                  busy === 'submit' || busy === 'samples' ? <Spinner label={busy === 'submit' ? 'Judging against hidden tests — the first run can take up to 30 seconds…' : 'Running the samples…'} /> :
-                  !shownTests ? <Empty>Use “Run samples” to check the examples, or “Submit solution” to judge against all tests.</Empty> : (
-                    <ul className="space-y-2">
-                      {shownTests.results.map((r) => {
-                        const k = `${q.id}:${r.name}`;
-                        const expandable = !r.hidden && (r.input !== undefined);
-                        return (
-                          <li key={r.name} className="overflow-hidden rounded-xl border border-white/10 bg-white/[.03]">
-                            <button onClick={() => expandable && setOpen((o) => ({ ...o, [k]: !o[k] }))} className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm">
-                              {r.passed ? <CheckCircle2 className="h-4 w-4 text-emerald-400" /> : <XCircle className="h-4 w-4 text-red-400" />}
-                              <span className="text-ivory">{r.name}</span>
-                              <span className={`text-xs ${r.passed ? 'text-emerald-300/80' : 'text-red-300/80'}`}>{r.status}</span>
-                              {r.timeMs !== null && <span className="ml-auto text-xs text-white/35">{r.timeMs} ms</span>}
-                              {expandable && <ChevronDown className={`h-4 w-4 text-white/35 transition ${open[k] ? 'rotate-180' : ''}`} />}
-                            </button>
-                            {open[k] && expandable && (
-                              <div className="grid gap-px border-t border-white/10 bg-white/10 font-mono text-[.78rem] sm:grid-cols-3">
-                                <Cell title="Input" text={r.input ?? ''} />
-                                <Cell title="Expected" text={r.expected ?? ''} />
-                                <Cell title="Your output" text={r.error ? r.error : r.actual ?? ''} bad={!r.passed} />
-                              </div>
-                            )}
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )
+                  busy === 'submit' || busy === 'samples' ? <Spinner label={busy === 'submit' ? 'Judging against public and hidden tests — the first run can take up to 30 seconds…' : 'Running the public tests…'} /> :
+                  !shownTests ? <Empty>Use “Run samples” to check the public tests, or “Submit solution” to judge against public and hidden tests.</Empty> : (() => {
+                    const pub = shownTests.results.filter((r) => !r.hidden);
+                    const hid = shownTests.results.filter((r) => r.hidden);
+                    const pubPassed = pub.filter((r) => r.passed).length;
+                    const hidPassed = hid.filter((r) => r.passed).length;
+                    const hiddenRun = hid.length > 0;
+                    const renderCase = (r: CaseResult) => {
+                      const k = `${q.id}:${r.name}`;
+                      const expandable = !r.hidden && r.input !== undefined;
+                      return (
+                        <li key={r.name} className="overflow-hidden rounded-xl border border-white/10 bg-white/[.03]">
+                          <button onClick={() => expandable && setOpen((o) => ({ ...o, [k]: !o[k] }))} className={`flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm ${expandable ? '' : 'cursor-default'}`}>
+                            {r.passed ? <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" /> : <XCircle className="h-4 w-4 shrink-0 text-red-400" />}
+                            <span className="text-ivory">{r.name}</span>
+                            <span className={`text-xs ${r.passed ? 'text-emerald-300/80' : 'text-red-300/80'}`}>{r.status}</span>
+                            {r.hidden && <Lock className="h-3 w-3 text-white/30" />}
+                            {r.timeMs !== null && <span className="ml-auto text-xs text-white/35">{r.timeMs} ms</span>}
+                            {expandable && <ChevronDown className={`h-4 w-4 text-white/35 transition ${open[k] ? 'rotate-180' : ''}`} />}
+                          </button>
+                          {open[k] && expandable && (
+                            <div className="grid gap-px border-t border-white/10 bg-white/10 font-mono text-[.78rem] sm:grid-cols-3">
+                              <Cell title="Input" text={r.input ?? ''} />
+                              <Cell title="Expected" text={r.expected ?? ''} />
+                              <Cell title="Your output" text={r.error ? r.error : r.actual ?? ''} bad={!r.passed} />
+                            </div>
+                          )}
+                        </li>
+                      );
+                    };
+                    return (
+                      <div className="space-y-5">
+                        <div className="grid gap-3 sm:grid-cols-3">
+                          <Stat label="Public tests" passed={pubPassed} total={pub.length} />
+                          {hiddenRun ? <Stat label="Hidden tests" passed={hidPassed} total={hid.length} /> : <Stat label="Hidden tests" pending={`${q.hiddenTestCases || 'More'} run on submit`} />}
+                          <Stat label="Overall" passed={pubPassed + hidPassed} total={pub.length + hid.length} strong />
+                        </div>
+                        <div>
+                          <p className="mb-2 flex items-center gap-2 text-[.68rem] font-semibold uppercase tracking-[.2em] text-champagne/90">Public test cases <span className="text-white/35 normal-case tracking-normal">· inputs and expected outputs are visible</span></p>
+                          <ul className="space-y-2">{pub.map(renderCase)}</ul>
+                        </div>
+                        {hiddenRun && (
+                          <div>
+                            <p className="mb-2 flex items-center gap-2 text-[.68rem] font-semibold uppercase tracking-[.2em] text-champagne/90">Hidden test cases <span className="text-white/35 normal-case tracking-normal">· only pass or fail is shown</span></p>
+                            <ul className="space-y-2">{hid.map(renderCase)}</ul>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()
                 )}
               </div>
             </div>
@@ -555,6 +580,28 @@ const CodeWorkspace = ({ sessionId, title, durationMin, questions, onSubmit }: P
 };
 
 /* ------------------------------------------------------------------ small pieces */
+function Stat({ label, passed, total, pending, strong }: { label: string; passed?: number; total?: number; pending?: string; strong?: boolean }) {
+  const failed = (total ?? 0) - (passed ?? 0);
+  const all = total !== undefined && total > 0 && failed === 0;
+  return (
+    <div className={`rounded-2xl border p-4 ${strong ? 'border-champagne/30 bg-champagne/[.06]' : 'border-white/10 bg-white/[.03]'}`}>
+      <p className="text-[.65rem] font-semibold uppercase tracking-[.18em] text-white/45">{label}</p>
+      {pending ? (
+        <p className="mt-3 text-sm text-white/45">{pending}</p>
+      ) : (
+        <>
+          <p className="mt-2 flex items-baseline gap-2">
+            <span className={`font-display text-3xl leading-none ${all ? 'text-emerald-300' : 'text-ivory'}`}>{passed}<span className="text-lg text-white/35">/{total}</span></span>
+            <span className="text-xs text-white/45">passed</span>
+          </p>
+          <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/10"><div className={`h-full rounded-full transition-all duration-700 ${all ? 'bg-emerald-400' : 'bg-gradient-to-r from-champagne-deep to-champagne-light'}`} style={{ width: `${total ? ((passed ?? 0) / total) * 100 : 0}%` }} /></div>
+          <p className={`mt-2 text-xs ${failed > 0 ? 'text-red-300' : 'text-white/35'}`}>{failed > 0 ? `${failed} failed` : total ? 'none failed' : '—'}</p>
+        </>
+      )}
+    </div>
+  );
+}
+
 const Label = ({ children }: { children: React.ReactNode }) => <p className="text-[.68rem] font-semibold uppercase tracking-[.2em] text-champagne/90">{children}</p>;
 const Block = ({ label, children }: { label: string; children: React.ReactNode }) => (
   <div><Label>{label}</Label><p className="mt-2 text-[.9rem] leading-7 text-white/65">{children}</p></div>
