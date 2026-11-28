@@ -43,7 +43,7 @@ export function SpotlightCard({
   children: ReactNode;
   className?: string;
   /** a background photograph: src, how it sits in the card, and its tone */
-  photo?: { src: string; className?: string; tone?: 'ivory' | 'gold'; position?: string; opacity?: number; mask?: string };
+  photo?: { src: string; className?: string; tone?: 'ivory' | 'gold'; position?: string; opacity?: number; mask?: string; transform?: string };
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const onMove = (e: MouseEvent<HTMLDivElement>) => {
@@ -69,7 +69,7 @@ export function SpotlightCard({
             aria-hidden="true"
             loading="lazy"
             decoding="async"
-            style={{ objectPosition: photo.position ?? defaultPosition(photo.src), opacity: photo.opacity ?? 0.78, ...maskStyle(photo.mask ?? 'ellipse 92% 88% at 84% 90%') }}
+            style={{ objectPosition: photo.position ?? defaultPosition(photo.src), opacity: photo.opacity ?? 0.78, transform: photo.transform, ...maskStyle(photo.mask ?? 'ellipse 92% 88% at 84% 90%') }}
             className={`pointer-events-none absolute inset-0 z-0 h-full w-full max-w-none object-cover mix-blend-screen transition-all duration-[900ms] ease-out group-hover:scale-[1.04] group-hover:opacity-100 ${
               photo.tone === 'ivory' ? 'lx-tone-ivory' : 'lx-tone-gold'
             }`}

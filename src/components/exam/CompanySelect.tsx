@@ -25,6 +25,8 @@ interface SectionDef {
   fallbackMinutes: number;
   photo: string;
   photoClass: string;
+  /** optional per-card tuning of the artwork */
+  art?: { opacity?: number; mask?: string; position?: string; transform?: string };
 }
 
 const SECTIONS: SectionDef[] = [
@@ -71,6 +73,7 @@ const SECTIONS: SectionDef[] = [
     fallbackMinutes: 75,
     photo: '/img/wire-face.webp',
     photoClass: '-right-8 -bottom-8 h-[88%] w-auto opacity-35',
+    art: { opacity: 0.95, mask: 'ellipse 40% 72% at 90% 54%', transform: 'translateX(24%) scale(.92)' },
   },
   {
     key: 'coding2',
@@ -273,7 +276,7 @@ const CompanySelect = ({ onSessionReady, onBack, onReports }: CompanySelectProps
               <motion.div key={s.key} layout initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.96 }} transition={{ duration: 0.4, delay: (i % 3) * 0.06 }}>
                 <SpotlightCard
                   className="h-full min-h-[22rem]"
-                  photo={{ src: s.photo, tone: 'gold', opacity: 0.5, mask: 'ellipse 40% 58% at 100% 52%', className: `${s.photoClass} [mask-image:linear-gradient(200deg,#000_30%,transparent_85%)]` }}
+                  photo={{ src: s.photo, tone: 'gold', opacity: s.art?.opacity ?? 0.5, mask: s.art?.mask ?? 'ellipse 40% 58% at 100% 52%', position: s.art?.position, transform: s.art?.transform, className: `${s.photoClass} [mask-image:linear-gradient(200deg,#000_30%,transparent_85%)]` }}
                 >
                   <div className="flex h-full flex-col p-7">
                     <div className="flex items-start justify-between">
