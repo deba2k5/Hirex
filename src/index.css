@@ -8,7 +8,7 @@
 
 @layer base {
   :root {
-    /* Recruitix is a dark, champagne-on-obsidian product. The component library (cards, inputs,
+    /* Hirex is a dark, champagne-on-obsidian product. The component library (cards, inputs,
        dialogs, outline buttons...) reads these variables, so setting them here themes every
        screen at once, including pop-ups that render outside the page container. */
     --background: 228 28% 4%;
@@ -52,7 +52,7 @@
   }
 
   /* ==========================================================================
-     Recruitix luxe system — obsidian ink + champagne gold.
+     Hirex luxe system — obsidian ink + champagne gold.
      The same class names the app already uses (hirex-*) now carry the new look,
      so every screen (sign-in, exam, reports) updates without touching its logic.
      ========================================================================== */

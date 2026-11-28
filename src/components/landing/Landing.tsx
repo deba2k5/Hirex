@@ -10,7 +10,7 @@ interface Props {
   onRecruiter: () => void;
 }
 
-/** The public Recruitix landing page. */
+/** The public Hirex landing page. */
 export default function Landing({ onCandidate, onRecruiter }: Props) {
   return (
     <div className="hirex-home min-h-screen overflow-x-clip bg-ink-950 font-sans text-ivory selection:bg-champagne selection:text-ink-950">

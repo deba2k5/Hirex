@@ -38,7 +38,7 @@ const Index = () => {
     } catch (error: any) {
       const errorMessage = error instanceof Error && error.message !== 'Failed to fetch'
         ? error.message
-        : 'Admin API is unavailable. Start the Recruitix backend on port 8787 and try again.';
+        : 'Admin API is unavailable. Start the Hirex backend on port 8787 and try again.';
       setLoginError(errorMessage);
     } finally {
       setIsLoading(false);

@@ -88,7 +88,7 @@ export default function Manifesto() {
         </h2>
         <Reveal delay={0.1}>
           <p className="mt-7 max-w-lg text-lg leading-8 text-white/60">
-            Recruitix is built on a simple idea: technology should extend a hiring team’s judgement, not replace it. The
+            Hirex is built on a simple idea: technology should extend a hiring team’s judgement, not replace it. The
             machine is exacting and consistent; the people stay in charge.
           </p>
         </Reveal>

@@ -156,7 +156,7 @@ const RecruiterPortal = ({ onBack }: { onBack: () => void }) => {
         <HeaderButton onClick={onBack}>Sign out</HeaderButton>
       </AppHeader>
       <main className="mx-auto max-w-7xl space-y-8 px-5 py-8 sm:px-8">
-        <div className="pt-6"><p className="mb-4 inline-flex items-center gap-3 text-[.72rem] font-semibold uppercase tracking-[.28em] text-champagne"><span className="h-px w-8 bg-champagne/60" />Recruitix operations</p><h1 className="font-display text-5xl leading-[1] tracking-tight text-ivory sm:text-7xl">Candidate <em className="lx-text-gold">command center.</em></h1><p className="mt-5 max-w-2xl text-lg text-white/55">Review enrollment details, assessment progress, reports, and integrity signals in one place.</p></div>
+        <div className="pt-6"><p className="mb-4 inline-flex items-center gap-3 text-[.72rem] font-semibold uppercase tracking-[.28em] text-champagne"><span className="h-px w-8 bg-champagne/60" />Hirex operations</p><h1 className="font-display text-5xl leading-[1] tracking-tight text-ivory sm:text-7xl">Candidate <em className="lx-text-gold">command center.</em></h1><p className="mt-5 max-w-2xl text-lg text-white/55">Review enrollment details, assessment progress, reports, and integrity signals in one place.</p></div>
         {error && <div className="rounded-xl border border-red-400/30 bg-red-400/10 p-4 text-sm text-red-200">{error}</div>}
         {loading ? <div className="flex items-center justify-center py-24 text-white/70"><Loader className="mr-3 h-5 w-5 animate-spin" />Loading candidate records...</div> : overview && (
           <>

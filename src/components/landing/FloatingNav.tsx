@@ -87,7 +87,7 @@ export default function FloatingNav({ onCandidate, onRecruiter }: Props) {
               window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
             }}
             className="flex items-center gap-3 rounded-full pr-3"
-            aria-label="Recruitix home"
+            aria-label="Hirex home"
           >
             <BrandMark className={`transition-all duration-500 ${stuck ? 'h-8 w-8' : 'h-9 w-9'}`} />
             <Wordmark className="hidden sm:inline" />

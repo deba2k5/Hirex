@@ -158,7 +158,7 @@ export function LuxFooter({ onCandidate, onRecruiter }: Handlers) {
             href={BRAND.repo}
             target="_blank"
             rel="noopener noreferrer"
-            aria-label="Recruitix on GitHub"
+            aria-label="Hirex on GitHub"
             className="mt-6 inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/10 text-white/60 transition-colors hover:border-champagne/50 hover:text-champagne"
           >
             <Github className="h-4 w-4" />
@@ -179,7 +179,7 @@ export function LuxFooter({ onCandidate, onRecruiter }: Handlers) {
       </div>
       <div aria-hidden="true" className="relative overflow-hidden border-t border-white/[.06] select-none">
         <p className="lx-outline whitespace-nowrap text-center font-display text-[clamp(5rem,23vw,22rem)] leading-[.8] tracking-tight [mask-image:linear-gradient(180deg,#000_10%,transparent_95%)]">
-          Recruitix
+          Hirex
         </p>
       </div>
       <div className="border-t border-white/[.06]">

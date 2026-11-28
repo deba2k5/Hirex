@@ -51,7 +51,7 @@ let candidateId;
 let adminToken;
 let sessionId;
 
-console.log(`Recruitix API smoke test against ${API}\n`);
+console.log(`Hirex API smoke test against ${API}\n`);
 
 try {
   console.log('Server');
