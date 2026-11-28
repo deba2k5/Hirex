@@ -23,7 +23,7 @@ export default {
 				display: ['"Instrument Serif"', '"Cormorant Garamond"', 'Georgia', 'serif'],
 			},
 			colors: {
-				// Recruitix luxe palette: obsidian ink + champagne gold
+				// Hirex luxe palette: obsidian ink + champagne gold
 				ink: {
 					950: '#06070a',
 					900: '#0a0c11',

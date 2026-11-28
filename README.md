@@ -1,4 +1,4 @@
-# Recruitix Live Integrity System
+# Hirex Live Integrity System
 
 ## A Parameterized and Deterministic Framework for Robust AI-Driven Assessment and Integrity Validation
 
@@ -6,13 +6,13 @@
 
 ## 🚀 Overview
 
-**Recruitix** is an AI-driven online assessment and proctoring platform designed to ensure **fairness**, **reproducibility**, and **integrity** in remote evaluations.
+**Hirex** is an AI-driven online assessment and proctoring platform designed to ensure **fairness**, **reproducibility**, and **integrity** in remote evaluations.
 
-Unlike traditional AI-based testing systems that rely on random logic or opaque algorithms, Recruitix introduces a **deterministic**, **parameterized**, and **auditable** framework for technical, HR, and live interview assessments.
+Unlike traditional AI-based testing systems that rely on random logic or opaque algorithms, Hirex introduces a **deterministic**, **parameterized**, and **auditable** framework for technical, HR, and live interview assessments.
 
 The system combines **semantic grading**, **behavioral simulation**, and **live integrity monitoring** to create a transparent, explainable, and ethical AI evaluation environment.
 
-Recruitix can be used by **academic institutions**, **corporate recruiters**, and **certification agencies** for secure, large-scale, and unbiased assessments.
+Hirex can be used by **academic institutions**, **corporate recruiters**, and **certification agencies** for secure, large-scale, and unbiased assessments.
 
 ---
 
@@ -93,7 +93,7 @@ VITE_FIREBASE_PROJECT_ID=your_project_id
 npm run dev
 ```
 
-Now open `http://localhost:5173` to view Recruitix in your browser.
+Now open `http://localhost:5173` to view Hirex in your browser.
 
 ### English Communication Round
 
@@ -142,7 +142,7 @@ for viewing registered candidates, assessment progress, reports, and integrity f
 | **Integrity Latency** | Detection delay for violations | 340 ms |
 | **Security Validation** | Firebase key exposure incidents | 0 |
 
-> Recruitix achieved stable, reproducible outcomes across all tests, validating its deterministic design and fair evaluation framework.
+> Hirex achieved stable, reproducible outcomes across all tests, validating its deterministic design and fair evaluation framework.
 
 -----
 
@@ -150,7 +150,7 @@ for viewing registered candidates, assessment progress, reports, and integrity f
 
 The global market for AI-based assessment and proctoring tools is projected to reach **USD 12.8 Billion by 2030**, growing at a CAGR of 16.5%.
 
-Recruitix targets this space with three main differentiators:
+Hirex targets this space with three main differentiators:
 
 1.  **Transparent, explainable AI evaluation**
 2.  **Deterministic and reproducible assessment logic**
@@ -162,16 +162,16 @@ Recruitix targets this space with three main differentiators:
 | :--- | :--- | :--- |
 | **TAM** | Total global AI assessment market | 12.8 Billion |
 | **SAM** | Academic and HR-focused assessment systems | 3.84 Billion |
-| **SOM** | Early achievable Recruitix share | 115 Million |
+| **SOM** | Early achievable Hirex share | 115 Million |
 
-> Recruitix’s scalable and ethical design allows it to penetrate both academic and corporate segments, making it suitable for long-term adoption and commercialization.
+> Hirex’s scalable and ethical design allows it to penetrate both academic and corporate segments, making it suitable for long-term adoption and commercialization.
 
 -----
 
 ## 🧰 Folder Structure
 
 ```
-Recruitix/
+Hirex/
 ├── src/
 │   ├── components/
 │   │   ├── LiveInterview.tsx
@@ -196,7 +196,7 @@ Recruitix/
 
 ## 🧬 Python Face Recognition Proctoring Module
 
-Recruitix includes a standalone **Python-based exam proctoring system** (`exam_proctor.py`) that uses real face recognition to verify and continuously monitor student identity during exams.
+Hirex includes a standalone **Python-based exam proctoring system** (`exam_proctor.py`) that uses real face recognition to verify and continuously monitor student identity during exams.
 
 ### How It Works
 
@@ -277,7 +277,7 @@ Key parameters can be adjusted at the top of `exam_proctor.py`:
 
 | Resource | Link |
 | :--- | :--- |
-| **🚀 Live App** | [https://recruitix-eight.vercel.app/](https://recruitix-eight.vercel.app/) |
+| **🚀 Live App** | [https://hirex-navy.vercel.app/](https://hirex-navy.vercel.app/) |
 | **🎥 Demo Video** | [suspicious link removed] |
 | **📄 Research Paper** | [suspicious link removed] |
 
@@ -300,9 +300,9 @@ You are free to use, modify, and distribute for research and educational purpose
 
 ## 🏁 Conclusion
 
-Recruitix demonstrates how deterministic algorithms, semantic logic, and ethical AI can transform modern remote assessments into transparent, fair, and secure processes. Its reproducible design ensures that every score is explainable, auditable, and trustworthy—setting a new benchmark for AI-integrated evaluation systems.
+Hirex demonstrates how deterministic algorithms, semantic logic, and ethical AI can transform modern remote assessments into transparent, fair, and secure processes. Its reproducible design ensures that every score is explainable, auditable, and trustworthy—setting a new benchmark for AI-integrated evaluation systems.
 
-> **"Reproducibility builds trust — Recruitix builds reproducibility."**
+> **"Reproducibility builds trust — Hirex builds reproducibility."**
 
 ```
 ```

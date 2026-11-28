@@ -1,4 +1,4 @@
-const TOKEN_KEY = 'recruitix_token';
+const TOKEN_KEY = 'hirex_token';
 const BASE_URL = import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV ? 'http://localhost:8787' : '');
 
 export function getToken(): string | null {
