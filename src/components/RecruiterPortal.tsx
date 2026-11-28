@@ -5,7 +5,9 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import AppHeader, { HeaderButton } from '@/components/shell/AppHeader';
 import type { LucideIcon } from 'lucide-react';
-import { ArrowLeft, BarChart3, CheckCircle, Clock, Eye, FileText, Loader, Search, ShieldAlert, Trash2, Users, X } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { ArrowLeft, BarChart3, Download, CheckCircle, Clock, Eye, FileText, Loader, Search, ShieldAlert, Trash2, Users, X } from 'lucide-react';
 
 interface SessionSummary {
   id: string;
@@ -27,6 +29,8 @@ interface Candidate {
   enrollmentNo: string;
   enrollmentStatus: string;
   createdAt: string | null;
+  lastSeenAt?: string | null;
+  currentPage?: string | null;
   sessions: SessionSummary[];
   completedAssessments: number;
   averagePercentage: number | null;
@@ -65,6 +69,29 @@ const sectionName = (section: string) => ({
   technical_interview: 'Technical Interview',
 }[section] ?? section.replaceAll('_', ' '));
 
+const isLive = (c: Candidate) => !!c.lastSeenAt && Date.now() - new Date(c.lastSeenAt).getTime() < 90_000;
+type CandFilter = 'all' | 'live' | 'progress' | 'completed' | 'flagged';
+type CandSort = 'newest' | 'name' | 'score';
+const FILTERS: Array<[CandFilter, string]> = [['all', 'All'], ['live', 'Live now'], ['progress', 'In progress'], ['completed', 'Completed'], ['flagged', 'Flagged']];
+const matchesFilter = (c: Candidate, f: CandFilter) =>
+  f === 'all' ? true :
+  f === 'live' ? isLive(c) :
+  f === 'progress' ? c.sessions.some((x) => x.status === 'in_progress') :
+  f === 'completed' ? c.completedAssessments > 0 :
+  c.sessions.some((x) => x.violations > 0);
+
+function exportCsv(rows: Candidate[]) {
+  const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const head = ['Name', 'Email', 'Department', 'Year', 'Enrollment', 'Joined', 'Completed', 'Sessions', 'Average %', 'Flags'];
+  const body = rows.map((c) => [c.name, c.email, c.department, c.year, c.enrollmentNo, c.createdAt ?? '', c.completedAssessments, c.sessions.length, c.averagePercentage ?? '', c.sessions.reduce((n, x) => n + x.violations, 0)].map(esc).join(','));
+  const blob = new Blob([[head.map(esc).join(','), ...body].join('\n')], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `hirex-candidates-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
 const dateLabel = (value: string | null) => value ? new Date(value).toLocaleString() : 'Not available';
 
 const RecruiterPortal = ({ onBack }: { onBack: () => void }) => {
@@ -73,6 +100,8 @@ const RecruiterPortal = ({ onBack }: { onBack: () => void }) => {
   const [selectedSession, setSelectedSession] = useState<SessionSummary | null>(null);
   const [report, setReport] = useState<ReportSummary['report'] | null>(null);
   const [search, setSearch] = useState('');
+  const [filter, setFilter] = useState<CandFilter>('all');
+  const [sort, setSort] = useState<CandSort>('newest');
   const [loading, setLoading] = useState(true);
   const [reportLoading, setReportLoading] = useState(false);
   const [error, setError] = useState('');
@@ -100,11 +129,37 @@ const RecruiterPortal = ({ onBack }: { onBack: () => void }) => {
 
   const filteredCandidates = useMemo(() => {
     const query = search.trim().toLowerCase();
-    if (!query) return overview?.candidates ?? [];
-    return (overview?.candidates ?? []).filter((candidate) =>
-      [candidate.name, candidate.email, candidate.department, candidate.enrollmentNo].some((value) => value.toLowerCase().includes(query)),
-    );
-  }, [overview, search]);
+    const list = (overview?.candidates ?? [])
+      .filter((c) => matchesFilter(c, filter))
+      .filter((c) => !query || [c.name, c.email, c.department, c.enrollmentNo].some((value) => (value ?? '').toLowerCase().includes(query)));
+    return [...list].sort((x, y) =>
+      sort === 'name' ? (x.name || x.email).localeCompare(y.name || y.email) :
+      sort === 'score' ? (y.averagePercentage ?? -1) - (x.averagePercentage ?? -1) :
+      new Date(y.createdAt ?? 0).getTime() - new Date(x.createdAt ?? 0).getTime());
+  }, [overview, search, filter, sort]);
+
+  const filterCounts = useMemo(() => Object.fromEntries(FILTERS.map(([k]) => [k, (overview?.candidates ?? []).filter((c) => matchesFilter(c, k)).length])) as Record<CandFilter, number>, [overview]);
+
+  const sectionStats = useMemo(() => {
+    const acc: Record<string, { sum: number; n: number }> = {};
+    for (const c of overview?.candidates ?? []) for (const x of c.sessions) {
+      if (x.percentage == null) continue;
+      (acc[x.section] ??= { sum: 0, n: 0 });
+      acc[x.section].sum += x.percentage;
+      acc[x.section].n += 1;
+    }
+    return ['aptitude', 'english', 'ai_technical', 'coding1', 'coding2', 'technical_interview'].map((k) => ({
+      name: sectionName(k).replace('English Communication', 'English').replace('Technical Interview', 'Interview').replace('AI & Technical', 'AI & Tech'),
+      avg: acc[k] ? Math.round(acc[k].sum / acc[k].n) : 0,
+      n: acc[k]?.n ?? 0,
+    }));
+  }, [overview]);
+
+  const distribution = useMemo(() => {
+    const buckets = [0, 0, 0, 0, 0];
+    for (const c of overview?.candidates ?? []) for (const x of c.sessions) if (x.percentage != null) buckets[Math.min(4, Math.floor(x.percentage / 20))] += 1;
+    return ['0–19', '20–39', '40–59', '60–79', '80–100'].map((name, i) => ({ name, count: buckets[i] }));
+  }, [overview]);
 
   const openReport = async (session: SessionSummary) => {
     setSelectedSession(session);
@@ -169,9 +224,58 @@ const RecruiterPortal = ({ onBack }: { onBack: () => void }) => {
                 ['Flagged', overview.analytics.flaggedAssessments, ShieldAlert],
               ] as Array<[string, string | number, LucideIcon]>).map(([label, value, Icon]) => <Card key={String(label)} className="hirex-card"><CardContent className="p-6"><span className="mb-5 grid h-10 w-10 place-items-center rounded-xl border border-champagne/25 bg-champagne/10 text-champagne"><Icon className="h-4 w-4" /></span><p className="font-display text-5xl leading-none text-ivory">{value}</p><p className="mt-3 text-[.7rem] font-semibold uppercase tracking-[.18em] text-white/45">{label}</p></CardContent></Card>)}
             </div>
+            <div className="grid gap-4 lg:grid-cols-2">
+              <Card className="hirex-card">
+                <CardHeader><CardTitle className="font-display text-2xl font-normal">Average score by section</CardTitle></CardHeader>
+                <CardContent className="h-64">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={sectionStats} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
+                      <CartesianGrid stroke="rgba(255,255,255,.06)" vertical={false} />
+                      <XAxis dataKey="name" tick={{ fill: 'rgba(255,255,255,.5)', fontSize: 11 }} axisLine={false} tickLine={false} />
+                      <YAxis domain={[0, 100]} tick={{ fill: 'rgba(255,255,255,.4)', fontSize: 11 }} axisLine={false} tickLine={false} />
+                      <Tooltip cursor={{ fill: 'rgba(216,185,122,.08)' }} contentStyle={{ background: '#0d1017', border: '1px solid rgba(255,255,255,.1)', borderRadius: 12, color: '#ece6d8' }} formatter={(v: number, _n: string, p: { payload?: { n?: number } }) => [`${v}% (${p.payload?.n ?? 0} attempts)`, 'Average']} />
+                      <Bar dataKey="avg" radius={[8, 8, 0, 0]} animationDuration={900}>
+                        {sectionStats.map((_, i) => <Cell key={i} fill="#d8b97a" fillOpacity={0.55 + (i % 3) * 0.15} />)}
+                      </Bar>
+                    </BarChart>
+                  </ResponsiveContainer>
+                </CardContent>
+              </Card>
+              <Card className="hirex-card">
+                <CardHeader><CardTitle className="font-display text-2xl font-normal">Score distribution</CardTitle></CardHeader>
+                <CardContent className="h-64">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={distribution} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
+                      <CartesianGrid stroke="rgba(255,255,255,.06)" vertical={false} />
+                      <XAxis dataKey="name" tick={{ fill: 'rgba(255,255,255,.5)', fontSize: 11 }} axisLine={false} tickLine={false} />
+                      <YAxis allowDecimals={false} tick={{ fill: 'rgba(255,255,255,.4)', fontSize: 11 }} axisLine={false} tickLine={false} />
+                      <Tooltip cursor={{ fill: 'rgba(216,185,122,.08)' }} contentStyle={{ background: '#0d1017', border: '1px solid rgba(255,255,255,.1)', borderRadius: 12, color: '#ece6d8' }} formatter={(v: number) => [v, 'Attempts']} />
+                      <Bar dataKey="count" fill="#a98643" radius={[8, 8, 0, 0]} animationDuration={900} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </CardContent>
+              </Card>
+            </div>
             <Card className="hirex-card">
               <CardHeader className="flex flex-row items-center justify-between gap-4"><CardTitle>Registered candidates</CardTitle><div className="relative w-full max-w-sm"><Search className="absolute left-3 top-2.5 h-4 w-4 text-white/40" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search name, email, department..." className="w-full rounded-full border border-white/15 bg-black/40 py-2 pl-9 pr-4 text-sm text-white outline-none placeholder:text-white/40 focus:border-white/40" /></div></CardHeader>
-              <CardContent><div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left text-sm"><thead className="border-b border-white/10 text-xs uppercase tracking-wide text-white/40"><tr><th className="px-3 py-3">Candidate</th><th className="px-3 py-3">Academic profile</th><th className="px-3 py-3">Assessments</th><th className="px-3 py-3">Average</th><th className="px-3 py-3">Action</th></tr></thead><tbody className="divide-y divide-white/10">{filteredCandidates.map((candidate) => <tr key={candidate.id} className="hover:bg-white/[.04]"><td className="px-3 py-4"><p className="font-medium">{candidate.name || 'Unnamed candidate'}</p><p className="text-xs text-white/40">{candidate.email}</p><p className="mt-1 text-xs text-slate-600">Joined {dateLabel(candidate.createdAt)}</p></td><td className="px-3 py-4 text-white/70"><p>{candidate.department || 'Department not provided'}</p><p className="text-xs text-white/40">{candidate.year} · {candidate.enrollmentNo}</p></td><td className="px-3 py-4"><span className="rounded-full bg-white/10 px-2.5 py-1 text-xs">{candidate.completedAssessments} completed / {candidate.sessions.length} total</span></td><td className="px-3 py-4 font-semibold">{candidate.averagePercentage == null ? '—' : `${candidate.averagePercentage}%`}</td><td className="px-3 py-4"><Button size="sm" variant="outline" className="border-white/20 text-white hover:bg-white/10" onClick={() => setSelectedCandidate(candidate)}><Eye className="mr-2 h-4 w-4" />View profile</Button></td></tr>)}</tbody></table>{filteredCandidates.length === 0 && <p className="py-12 text-center text-white/40">No candidates match this search.</p>}</div></CardContent>
+              <CardContent>
+                <div className="mb-5 flex flex-wrap items-center gap-2" role="tablist" aria-label="Filter candidates">
+                  {FILTERS.map(([k, label]) => (
+                    <button key={k} role="tab" aria-selected={filter === k} onClick={() => setFilter(k)} className={`relative rounded-full border px-4 py-1.5 text-[.8rem] transition ${filter === k ? 'border-champagne/50 text-ink-950' : 'border-white/10 text-white/60 hover:text-ivory'}`}>
+                      {filter === k && <motion.span layoutId="cand-filter" className="absolute inset-0 rounded-full bg-gradient-to-b from-champagne-light to-champagne" transition={{ type: 'spring', stiffness: 400, damping: 34 }} />}
+                      <span className="relative z-10">{label} <span className="opacity-60">{filterCounts[k] ?? 0}</span></span>
+                    </button>
+                  ))}
+                  <div className="ml-auto flex items-center gap-2">
+                    <select value={sort} onChange={(e) => setSort(e.target.value as CandSort)} aria-label="Sort candidates" className="rounded-full border border-white/10 bg-white/[.05] px-4 py-1.5 text-[.8rem] text-ivory outline-none focus:border-champagne/60">
+                      <option value="newest" className="bg-ink-900">Newest first</option>
+                      <option value="name" className="bg-ink-900">Name A–Z</option>
+                      <option value="score" className="bg-ink-900">Highest score</option>
+                    </select>
+                    <button onClick={() => exportCsv(filteredCandidates)} disabled={!filteredCandidates.length} className="lx-btn-glass inline-flex h-9 items-center gap-2 rounded-full px-4 text-[.8rem] disabled:opacity-40"><Download className="h-3.5 w-3.5" /> Export CSV</button>
+                  </div>
+                </div>
+                <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left text-sm"><thead className="border-b border-white/10 text-xs uppercase tracking-wide text-white/40"><tr><th className="px-3 py-3">Candidate</th><th className="px-3 py-3">Academic profile</th><th className="px-3 py-3">Assessments</th><th className="px-3 py-3">Average</th><th className="px-3 py-3">Action</th></tr></thead><tbody className="divide-y divide-white/10">{filteredCandidates.map((candidate) => <tr key={candidate.id} className="hover:bg-white/[.04]"><td className="px-3 py-4"><p className="flex items-center gap-2 font-medium">{isLive(candidate) && <span title={`Online${candidate.currentPage ? ` · ${candidate.currentPage}` : ''}`} className="h-2 w-2 shrink-0 animate-pulse-ring rounded-full bg-emerald-400" />}{candidate.name || 'Unnamed candidate'}</p><p className="text-xs text-white/40">{candidate.email}</p><p className="mt-1 text-xs text-slate-600">Joined {dateLabel(candidate.createdAt)}</p></td><td className="px-3 py-4 text-white/70"><p>{candidate.department || 'Department not provided'}</p><p className="text-xs text-white/40">{candidate.year} · {candidate.enrollmentNo}</p></td><td className="px-3 py-4"><span className="rounded-full bg-white/10 px-2.5 py-1 text-xs">{candidate.completedAssessments} completed / {candidate.sessions.length} total</span></td><td className="px-3 py-4 font-semibold">{candidate.averagePercentage == null ? '—' : `${candidate.averagePercentage}%`}</td><td className="px-3 py-4"><Button size="sm" variant="outline" className="border-white/20 text-white hover:bg-white/10" onClick={() => setSelectedCandidate(candidate)}><Eye className="mr-2 h-4 w-4" />View profile</Button></td></tr>)}</tbody></table>{filteredCandidates.length === 0 && <p className="py-12 text-center text-white/40">No candidates match these filters.</p>}</div></CardContent>
             </Card>
           </>
         )}

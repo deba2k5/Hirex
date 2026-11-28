@@ -57,3 +57,23 @@ export async function groqTranscribe(buffer, contentType = 'audio/webm') {
   const data = await post('/audio/transcriptions', { method: 'POST', body: form });
   return String(data.text ?? '').trim();
 }
+
+/** Plain-text chat reply (used by the coding tutor). */
+export async function groqChat(messages, { maxTokens = 600 } = {}) {
+  if (!groqEnabled()) throw new Error('GROQ_API_KEY is not configured');
+  let lastErr;
+  for (const model of CHAT_MODELS) {
+    try {
+      const data = await post('/chat/completions', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ model, temperature: 0.4, max_tokens: maxTokens, reasoning_effort: 'low', messages }),
+      });
+      const text = data.choices?.[0]?.message?.content?.trim();
+      if (text) return text;
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw lastErr ?? new Error('Empty reply');
+}

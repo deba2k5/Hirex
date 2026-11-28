@@ -6,6 +6,7 @@ import faceRoutes from './routes/face.js';
 import companyRoutes from './routes/companies.js';
 import examRoutes from './routes/exam.js';
 import adminRoutes from './routes/admin.js';
+import codeRoutes from './routes/code.js';
 
 const app = express();
 
@@ -19,6 +20,7 @@ app.use('/api/face', faceRoutes);
 app.use('/api', companyRoutes);
 app.use('/api/exam', examRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/code', codeRoutes);
 
 app.use((err, _req, res, _next) => {
   // eslint-disable-next-line no-console

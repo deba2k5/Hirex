@@ -160,6 +160,17 @@ try {
   check('voice recording can be stored', r.status === 201, `HTTP ${r.status} ${JSON.stringify(r.data)}`);
   r = await call('POST', `/api/exam/sessions/${enId}/auto-submit`, { token: candidateToken });
   check('auto-submit works', r.status === 200, `HTTP ${r.status}`);
+  console.log('\nCode runner and judge');
+  r = await call('POST', '/api/code/run', { token: candidateToken, body: { language: 'Python', code: 'print(int(input()) * 2)', stdin: '21\n' } });
+  check('code can be run', r.status === 200 && r.data?.stdout?.trim() === '42', `HTTP ${r.status} ${JSON.stringify(r.data)}`);
+  r = await call('POST', '/api/code/run', { body: { language: 'Python', code: 'print(1)' } });
+  check('running code needs a login', r.status === 401, `HTTP ${r.status}`);
+  const codingQs = (await call('GET', `/api/question-bank?companyId=${company.id}&round=coding1`)).data?.questions ?? [];
+  const cs = await call('POST', '/api/exam/sessions', { token: candidateToken, body: { companyId: company.id, section: 'coding1' } });
+  check('coding questions have multi-line starter code', (codingQs[0]?.starterCode?.Python ?? '').includes('\n'));
+  r = await call('POST', '/api/code/judge', { token: candidateToken, body: { sessionId: cs.data?.sessionId, questionId: codingQs[0]?.id, language: 'Python', code: '', samplesOnly: true } });
+  check('empty code scores zero', r.status === 200 && r.data?.passed === 0 && r.data?.total > 0, `HTTP ${r.status} ${JSON.stringify(r.data).slice(0, 120)}`);
+
   console.log('\nPresence');
   r = await call('POST', '/api/auth/heartbeat', { token: candidateToken, body: { page: 'select_company' } });
   check('candidate heartbeat is accepted', r.status === 200, `HTTP ${r.status}`);

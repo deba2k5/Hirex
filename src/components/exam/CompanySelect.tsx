@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
-import { ArrowRight, BrainCircuit, Calculator, Clock, Code2, Mic2, MessageSquareText, ShieldCheck, type LucideIcon } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { ArrowRight, BrainCircuit, Calculator, Check, Clock, Code2, FileText, Mic2, MessageSquareText, RotateCcw, ShieldCheck, Sparkles, type LucideIcon } from 'lucide-react';
 import { apiGet, apiPost } from '@/lib/api';
 import { useAuthProfile } from '@/hooks/useAuthProfile';
 import AppHeader, { HeaderButton } from '@/components/shell/AppHeader';
@@ -95,12 +96,38 @@ const SECTIONS: SectionDef[] = [
   },
 ];
 
+interface ReportRow {
+  sessionId: string;
+  section: string | null;
+  percentage: number | null;
+  endedAt: string | null;
+}
+
+type Filter = 'all' | 'todo' | 'done';
+
+function Ring({ value, size = 132 }: { value: number; size?: number }) {
+  const r = (size - 14) / 2;
+  const c = 2 * Math.PI * r;
+  return (
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90">
+      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="rgba(255,255,255,.08)" strokeWidth="8" />
+      <motion.circle
+        cx={size / 2} cy={size / 2} r={r} fill="none" stroke="url(#ringGold)" strokeWidth="8" strokeLinecap="round"
+        strokeDasharray={c} initial={{ strokeDashoffset: c }} animate={{ strokeDashoffset: c * (1 - value) }} transition={{ duration: 1.2, ease: [0.22, 1, 0.36, 1] }}
+      />
+      <defs><linearGradient id="ringGold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#f1dfb4" /><stop offset="1" stopColor="#a98643" /></linearGradient></defs>
+    </svg>
+  );
+}
+
 /** The candidate's home: pick a section to begin. Each section has its own questions and timer. */
 const CompanySelect = ({ onSessionReady, onBack, onReports }: CompanySelectProps) => {
   const { profile } = useAuthProfile();
   const [starting, setStarting] = useState<Section | null>(null);
   const [error, setError] = useState('');
   const [durations, setDurations] = useState<Record<string, number>>({});
+  const [reports, setReports] = useState<ReportRow[]>([]);
+  const [filter, setFilter] = useState<Filter>('all');
 
   // Section lengths come from the seeded company record; fall back to the defaults if it is unavailable.
   useEffect(() => {
@@ -117,6 +144,32 @@ const CompanySelect = ({ onSessionReady, onBack, onReports }: CompanySelectProps
       })
       .catch(() => {});
   }, []);
+
+  // the candidate's finished sections (best score per section)
+  useEffect(() => {
+    apiGet<{ reports: ReportRow[] }>('/api/exam/reports').then((d) => setReports(d.reports ?? [])).catch(() => {});
+  }, []);
+
+  const best = useMemo(() => {
+    const m: Record<string, { pct: number | null; sessionId: string; attempts: number }> = {};
+    for (const r of reports) {
+      if (!r.section) continue;
+      const cur = m[r.section];
+      const pct = r.percentage;
+      if (!cur) m[r.section] = { pct, sessionId: r.sessionId, attempts: 1 };
+      else {
+        cur.attempts += 1;
+        if ((pct ?? -1) > (cur.pct ?? -1)) { cur.pct = pct; cur.sessionId = r.sessionId; }
+      }
+    }
+    return m;
+  }, [reports]);
+
+  const doneCount = SECTIONS.filter((x) => best[x.key]).length;
+  const scored = SECTIONS.map((x) => best[x.key]?.pct).filter((v): v is number => typeof v === 'number');
+  const average = scored.length ? Math.round(scored.reduce((a, b) => a + b, 0) / scored.length) : null;
+  const nextUp = SECTIONS.find((x) => !best[x.key]);
+  const visible = SECTIONS.filter((x) => filter === 'all' || (filter === 'done' ? !!best[x.key] : !best[x.key]));
 
   const startRound = async (section: Section) => {
     setStarting(section);
@@ -158,13 +211,66 @@ const CompanySelect = ({ onSessionReady, onBack, onReports }: CompanySelectProps
           </div>
         )}
 
-        <div className="mt-14 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
-          {SECTIONS.map((s, i) => {
+        {/* ------------------------------------------------ progress */}
+        <Reveal delay={0.1}>
+          <div className="hirex-card mt-12 grid items-center gap-8 p-7 sm:grid-cols-[auto_1fr_auto] sm:p-9">
+            <div className="relative mx-auto grid place-items-center">
+              <Ring value={doneCount / SECTIONS.length} />
+              <div className="absolute text-center">
+                <p className="font-display text-4xl leading-none text-ivory">{doneCount}<span className="text-xl text-white/35">/{SECTIONS.length}</span></p>
+                <p className="mt-1 text-[.6rem] font-semibold uppercase tracking-[.2em] text-white/40">completed</p>
+              </div>
+            </div>
+            <div className="grid grid-cols-3 gap-4 text-center sm:text-left">
+              <div><p className="font-display text-4xl text-ivory">{average === null ? '—' : `${average}%`}</p><p className="mt-1 text-[.65rem] font-semibold uppercase tracking-[.18em] text-white/40">Average score</p></div>
+              <div><p className="font-display text-4xl text-ivory">{reports.length}</p><p className="mt-1 text-[.65rem] font-semibold uppercase tracking-[.18em] text-white/40">Attempts</p></div>
+              <div><p className="font-display text-4xl text-ivory">{SECTIONS.length - doneCount}</p><p className="mt-1 text-[.65rem] font-semibold uppercase tracking-[.18em] text-white/40">Remaining</p></div>
+            </div>
+            <div className="text-center sm:text-right">
+              {nextUp ? (
+                <>
+                  <p className="text-[.65rem] font-semibold uppercase tracking-[.18em] text-champagne">Next up</p>
+                  <p className="mt-1 font-display text-2xl text-ivory">{nextUp.title}</p>
+                  <button onClick={() => startRound(nextUp.key)} disabled={starting !== null} className="lx-btn-gold mt-4 inline-flex h-11 items-center gap-2 rounded-full px-6 text-[.85rem] disabled:opacity-50">
+                    Start now <ArrowRight className="h-4 w-4" />
+                  </button>
+                </>
+              ) : (
+                <>
+                  <p className="inline-flex items-center gap-2 text-[.65rem] font-semibold uppercase tracking-[.18em] text-emerald-300"><Sparkles className="h-3.5 w-3.5" /> All done</p>
+                  <p className="mt-1 font-display text-2xl text-ivory">Every section completed</p>
+                  <button onClick={onReports} className="lx-btn-glass mt-4 inline-flex h-11 items-center gap-2 rounded-full px-6 text-[.85rem]">View my reports <FileText className="h-4 w-4" /></button>
+                </>
+              )}
+            </div>
+          </div>
+        </Reveal>
+
+        {/* ------------------------------------------------ filters */}
+        <div className="mt-10 flex flex-wrap items-center gap-2" role="tablist" aria-label="Filter sections">
+          {([['all', 'All sections', SECTIONS.length], ['todo', 'To do', SECTIONS.length - doneCount], ['done', 'Completed', doneCount]] as const).map(([k, label, n]) => (
+            <button
+              key={k}
+              role="tab"
+              aria-selected={filter === k}
+              onClick={() => setFilter(k)}
+              className={`relative rounded-full border px-5 py-2 text-[.82rem] transition ${filter === k ? 'border-champagne/50 text-ink-950' : 'border-white/10 text-white/60 hover:text-ivory'}`}
+            >
+              {filter === k && <motion.span layoutId="dash-filter" className="absolute inset-0 -z-0 rounded-full bg-gradient-to-b from-champagne-light to-champagne" transition={{ type: 'spring', stiffness: 400, damping: 34 }} />}
+              <span className="relative z-10">{label} <span className="opacity-60">{n}</span></span>
+            </button>
+          ))}
+        </div>
+
+        <motion.div layout className="mt-6 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+          <AnimatePresence mode="popLayout">
+          {visible.map((s, i) => {
             const Icon = s.icon;
             const busy = starting === s.key;
             const mins = durations[s.key] ?? s.fallbackMinutes;
+            const b = best[s.key];
             return (
-              <Reveal key={s.key} delay={(i % 3) * 0.08} y={22}>
+              <motion.div key={s.key} layout initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.96 }} transition={{ duration: 0.4, delay: (i % 3) * 0.06 }}>
                 <SpotlightCard
                   className="h-full min-h-[22rem]"
                   photo={{ src: s.photo, tone: 'gold', className: `${s.photoClass} [mask-image:linear-gradient(200deg,#000_30%,transparent_85%)]` }}
@@ -174,12 +280,19 @@ const CompanySelect = ({ onSessionReady, onBack, onReports }: CompanySelectProps
                       <span className="grid h-12 w-12 place-items-center rounded-2xl border border-champagne/25 bg-champagne/10 text-champagne">
                         <Icon className="h-5 w-5" />
                       </span>
-                      <span className="font-display text-5xl leading-none text-white/[.1]">0{i + 1}</span>
+                      {b ? (
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-400/10 px-3 py-1 text-[.7rem] font-semibold text-emerald-300"><Check className="h-3 w-3" /> {b.pct !== null ? `${b.pct}%` : 'Done'}</span>
+                      ) : (
+                        <span className="font-display text-5xl leading-none text-white/[.1]">0{SECTIONS.indexOf(s) + 1}</span>
+                      )}
                     </div>
 
                     <h2 className="mt-7 font-display text-[1.9rem] leading-[1.05] text-ivory">{s.title}</h2>
                     <p className="mt-3 text-[.93rem] leading-6 text-white/55">{s.blurb}</p>
 
+                    {b && b.pct !== null && (
+                      <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-white/10"><motion.div className="h-full rounded-full bg-gradient-to-r from-champagne-deep to-champagne-light" initial={{ width: 0 }} animate={{ width: `${Math.max(3, b.pct)}%` }} transition={{ duration: 0.9, delay: 0.2 }} /></div>
+                    )}
                     <ul className="mt-5 space-y-2 text-[.8rem] text-white/50">
                       <li className="flex items-center gap-2"><Clock className="h-3.5 w-3.5 text-champagne" /> {mins} minutes</li>
                       <li className="flex items-center gap-2"><ShieldCheck className="h-3.5 w-3.5 text-champagne" /> {s.note}</li>
@@ -191,16 +304,18 @@ const CompanySelect = ({ onSessionReady, onBack, onReports }: CompanySelectProps
                       disabled={starting !== null}
                       className="lx-btn-gold group inline-flex h-12 w-full items-center justify-center gap-2 rounded-full text-[.9rem] disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      {busy ? 'Starting…' : 'Begin section'}
-                      {!busy && <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1" />}
+                      {busy ? 'Starting…' : b ? 'Retake section' : 'Begin section'}
+                      {!busy && (b ? <RotateCcw className="h-4 w-4" /> : <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1" />)}
                     </button>
                     </div>
                   </div>
                 </SpotlightCard>
-              </Reveal>
+              </motion.div>
             );
           })}
-        </div>
+          </AnimatePresence>
+        </motion.div>
+        {visible.length === 0 && <p className="mt-10 text-center text-white/40">{filter === 'done' ? 'You have not completed any section yet.' : 'Nothing left to do — great work.'}</p>}
 
         <p className="mt-10 flex items-center gap-2 text-sm text-white/40">
           <ShieldCheck className="h-4 w-4 text-champagne/70" />

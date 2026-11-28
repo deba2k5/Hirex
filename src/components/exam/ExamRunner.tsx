@@ -230,14 +230,14 @@ const ExamRunner = ({ sessionId, onExamComplete }: ExamRunnerProps) => {
       .catch((err) => setInitError(err instanceof Error ? err.message : 'Unable to load Communication Round questions.'));
   }, [session?.companyId, session?.currentRound]);
 
-  const handleRoundSubmit = async (round: RoundName, result: { score: number; pct: number; answers: Record<string, string> }) => {
+  const handleRoundSubmit = async (round: RoundName, result: { score: number; pct: number; answers: Record<string, string>; questionScores?: Record<string, number> }) => {
     await submitRoundResponses(
       sessionId,
       questions.map((q) => ({
         questionId: q.id,
         round,
         answer: result.answers[q.id] ?? '',
-        score: scoreAnswer(q, result.answers[q.id] ?? ''),
+        score: result.questionScores?.[q.id] ?? scoreAnswer(q, result.answers[q.id] ?? ''),
       })),
     );
     await recordRoundScore(sessionId, round, result.score, result.pct);
@@ -345,12 +345,14 @@ const ExamRunner = ({ sessionId, onExamComplete }: ExamRunnerProps) => {
         />
       ) : session.currentRound === 'coding1' ? (
         <CodingRoundView
+          sessionId={sessionId}
           durationMin={durationMin}
           questions={questions}
           onSubmit={(result) => handleRoundSubmit('coding1', result)}
         />
       ) : session.currentRound === 'coding2' ? (
         <Coding2RoundView
+          sessionId={sessionId}
           durationMin={durationMin}
           questions={questions}
           onSubmit={(result) => handleRoundSubmit('coding2', result)}

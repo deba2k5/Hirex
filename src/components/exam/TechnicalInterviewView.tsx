@@ -10,7 +10,7 @@ interface TechnicalInterviewViewProps {
   durationMin: number;
   questions: QuestionBankRow[];
   onQuestionsUpdate: (questions: QuestionBankRow[]) => void;
-  onSubmit: (result: { score: number; pct: number; answers: Record<string, string> }) => void;
+  onSubmit: (result: { score: number; pct: number; answers: Record<string, string>; questionScores?: Record<string, number> }) => void;
 }
 
 interface CvProfile {
@@ -67,11 +67,13 @@ const TechnicalInterviewView = ({ sessionId, durationMin, questions, onQuestions
 
   const finish = () => {
     window.speechSynthesis?.cancel();
-    const score = questions.reduce((sum, item) => {
+    const questionScores: Record<string, number> = {};
+    for (const item of questions) {
       const g = graded[item.id];
-      return sum + (g && g.score !== null ? g.score : scoreAnswer(item, answers[item.id] ?? ''));
-    }, 0);
-    onSubmit({ score, pct: maxPoints ? Math.round((score / maxPoints) * 100) : 0, answers });
+      questionScores[item.id] = g && g.score !== null ? g.score : scoreAnswer(item, answers[item.id] ?? '');
+    }
+    const score = Object.values(questionScores).reduce((a, b) => a + b, 0);
+    onSubmit({ score, pct: maxPoints ? Math.round((score / maxPoints) * 100) : 0, answers, questionScores });
   };
 
   // interview timer only runs once the interview has started

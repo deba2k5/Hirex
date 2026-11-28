@@ -1,6 +1,7 @@
 import express from 'express';
 import { ObjectId } from 'mongodb';
 import { getDb } from '../db.js';
+import { fixEscapes } from '../lib/runner.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
 
 const router = express.Router();
@@ -87,11 +88,11 @@ router.get('/question-bank', asyncHandler(async (req, res) => {
       inputFormat: q.inputFormat ?? null,
       outputFormat: q.outputFormat ?? null,
       constraints: q.constraints ?? [],
-      examples: q.examples ?? [],
+      examples: (q.examples ?? []).map((e) => ({ ...e, input: fixEscapes(e.input), output: fixEscapes(e.output) })),
       visibleTestCases: q.visibleTestCases ?? 0,
       hiddenTestCases: q.hiddenTestCases ?? 0,
       supportedLanguages: q.supportedLanguages ?? [],
-      starterCode: q.starterCode ?? null,
+      starterCode: q.starterCode ? Object.fromEntries(Object.entries(q.starterCode).map(([k, v]) => [k, fixEscapes(v)])) : null,
       mode: q.mode ?? null,
       caseStudy: q.caseStudy ?? null,
       assistanceTokenLimit: q.assistanceTokenLimit ?? null,
