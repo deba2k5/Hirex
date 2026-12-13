@@ -41,6 +41,33 @@ interface CompanyDurations {
 }
 
 const PRESENCE_CHECK_MS = 1000;
+
+/**
+ * The camera can still be held for a moment by the previous section (or another tab),
+ * which shows up as NotReadableError / NotFoundError. Retry briefly, then fall back to
+ * any camera before giving up. A denied permission is final.
+ */
+async function openCamera(): Promise<MediaStream> {
+  const tries: MediaStreamConstraints[] = [
+    { video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } } },
+    { video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } } },
+    { video: true },
+  ];
+  let last: unknown;
+  for (let i = 0; i < tries.length; i++) {
+    try {
+      return await navigator.mediaDevices.getUserMedia(tries[i]);
+    } catch (err) {
+      last = err;
+      if (err instanceof DOMException && (err.name === 'NotAllowedError' || err.name === 'SecurityError')) throw err;
+      await new Promise((r) => setTimeout(r, 700 * (i + 1)));
+    }
+  }
+  if (last instanceof DOMException && (last.name === 'NotFoundError' || last.name === 'NotReadableError')) {
+    throw new Error('No camera is available. Connect a camera, close other apps or tabs using it, then try again.');
+  }
+  throw last;
+}
 const MAX_YAW_DEG = 30;
 const MAX_PITCH_DEG = 25;
 
@@ -139,6 +166,12 @@ const ExamRunner = ({ sessionId, onExamComplete }: ExamRunnerProps) => {
     if (document.hidden) recordViolation({ type: 'TAB_HIDDEN', severity: 'warning', message: 'Browser tab lost focus or was hidden.' });
   }, [recordViolation]);
 
+  // No assistant chat (and nothing covering the camera preview) while an exam is open.
+  useEffect(() => {
+    document.body.classList.add('hirex-exam-active');
+    return () => document.body.classList.remove('hirex-exam-active');
+  }, []);
+
   useEffect(() => {
     if (videoRef.current && streamRef.current) videoRef.current.srcObject = streamRef.current;
   }, [loading, secureExamStarted]);
@@ -156,9 +189,7 @@ const ExamRunner = ({ sessionId, onExamComplete }: ExamRunnerProps) => {
         const { company } = await apiGet<{ company: CompanyDurations }>(`/api/companies/${sessionRow.companyId}`);
         if (!cancelled && company) setDurations(company);
 
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
-        });
+        const stream = await openCamera();
         if (cancelled) {
           stream.getTracks().forEach((t) => t.stop());
           return;
@@ -171,6 +202,7 @@ const ExamRunner = ({ sessionId, onExamComplete }: ExamRunnerProps) => {
       presenceIntervalRef.current = setInterval(() => {
         if (!videoRef.current || endedRef.current) return;
         const frame = detectFrame(landmarker, videoRef.current, performance.now());
+        if (!frame) return;
 
         if (frame.faceCount === 0) {
           strikeTracker.current.clear('MULTIPLE_FACES');
@@ -204,7 +236,7 @@ const ExamRunner = ({ sessionId, onExamComplete }: ExamRunnerProps) => {
       } catch (err) {
         if (!cancelled) {
           const message = err instanceof DOMException && err.name === 'NotAllowedError'
-            ? 'Camera permission was denied. Allow camera access for http://127.0.0.1:8080, then refresh and start the Communication Round again.'
+            ? `Camera permission was denied. Allow camera access for ${window.location.origin}, then refresh and start the section again.`
             : err instanceof Error
               ? err.message
               : 'Unable to initialize the proctored exam.';
@@ -227,7 +259,7 @@ const ExamRunner = ({ sessionId, onExamComplete }: ExamRunnerProps) => {
     if (!session?.companyId || !session.currentRound) return;
     fetchRoundQuestions(session.companyId, session.currentRound)
       .then(setQuestions)
-      .catch((err) => setInitError(err instanceof Error ? err.message : 'Unable to load Communication Round questions.'));
+      .catch((err) => setInitError(err instanceof Error ? err.message : 'Unable to load the questions for this section.'));
   }, [session?.companyId, session?.currentRound]);
 
   const handleRoundSubmit = async (round: RoundName, result: { score: number; pct: number; answers: Record<string, string>; questionScores?: Record<string, number> }) => {
@@ -266,11 +298,11 @@ const ExamRunner = ({ sessionId, onExamComplete }: ExamRunnerProps) => {
       <div className="hirex-app-shell min-h-screen flex items-center justify-center p-4">
         <Card className="w-full max-w-lg bg-ink-900 border-red-500/50">
           <CardHeader>
-            <CardTitle className="text-white">Communication Round could not open</CardTitle>
+            <CardTitle className="text-white">{session?.currentRound ? ROUND_TITLES[session.currentRound] : 'This section'} could not open</CardTitle>
             <CardDescription className="text-red-300">{initError}</CardDescription>
           </CardHeader>
           <CardContent>
-            <Button onClick={onExamComplete} className="w-full lx-btn-gold">Return to Communication Round</Button>
+            <Button onClick={onExamComplete} className="w-full lx-btn-gold">Back to your assessments</Button>
           </CardContent>
         </Card>
       </div>

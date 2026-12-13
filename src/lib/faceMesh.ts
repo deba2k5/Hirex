@@ -4,6 +4,10 @@ const WASM_PATH = '/mediapipe/wasm';
 const MODEL_PATH = '/mediapipe/face_landmarker.task';
 
 let landmarkerPromise: Promise<FaceLandmarker> | null = null;
+/** The healthy instance; replaced after a graph failure (see detectFrame). */
+let active: FaceLandmarker | null = null;
+let reloading = false;
+let lastTs = 0;
 
 /** Loads the MediaPipe FaceLandmarker once (memoized) from same-origin assets — never a CDN. */
 export function loadFaceLandmarker(): Promise<FaceLandmarker> {
@@ -16,9 +20,36 @@ export function loadFaceLandmarker(): Promise<FaceLandmarker> {
         outputFaceBlendshapes: true,
         outputFacialTransformationMatrixes: true,
       }),
-    );
+    ).then((l) => {
+      active = l;
+      return l;
+    });
+    landmarkerPromise.catch(() => {
+      landmarkerPromise = null;
+    });
   }
   return landmarkerPromise;
+}
+
+/**
+ * A MediaPipe graph that once fails (for example on a zero-sized frame) rejects every
+ * later frame, so throw the instance away and load a fresh one in the background.
+ */
+function recover(broken: FaceLandmarker) {
+  if (reloading) return;
+  reloading = true;
+  if (active === broken) active = null;
+  landmarkerPromise = null;
+  try {
+    broken.close();
+  } catch {
+    /* already unusable */
+  }
+  loadFaceLandmarker()
+    .catch(() => {})
+    .finally(() => {
+      reloading = false;
+    });
 }
 
 export interface FrameDetection {
@@ -42,8 +73,25 @@ function decodeYawPitch(data: number[]): { yawDeg: number; pitchDeg: number } {
   return { yawDeg: toDeg(yawRad), pitchDeg: toDeg(pitchRad) };
 }
 
-export function detectFrame(landmarker: FaceLandmarker, video: HTMLVideoElement, timestampMs: number): FrameDetection {
-  const result = landmarker.detectForVideo(video, timestampMs);
+/**
+ * Runs one frame through the landmarker. Returns null when there is no usable frame
+ * (camera still starting, or the model is reloading): callers must skip it rather than
+ * treat it as "no face", or a slow camera would be flagged as a violation.
+ */
+export function detectFrame(landmarker: FaceLandmarker, video: HTMLVideoElement, timestampMs: number): FrameDetection | null {
+  const lm = active ?? (reloading ? null : landmarker);
+  if (!lm) return null;
+  if (video.readyState < 2 || !video.videoWidth || !video.videoHeight) return null;
+  // VIDEO mode needs strictly increasing timestamps.
+  const ts = Math.max(timestampMs, lastTs + 1);
+  lastTs = ts;
+  let result: ReturnType<FaceLandmarker['detectForVideo']>;
+  try {
+    result = lm.detectForVideo(video, ts);
+  } catch {
+    recover(lm);
+    return null;
+  }
   const faceCount = result.faceLandmarks?.length ?? 0;
 
   const matrix = result.facialTransformationMatrixes?.[0];

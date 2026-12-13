@@ -72,7 +72,7 @@ const ExamFaceGate = ({ sessionId, onUnlocked, onManualReview, onCancel }: ExamF
     pollRef.current = setInterval(() => {
       if (!videoRef.current) return;
       const frame = detectFrame(landmarker, videoRef.current, performance.now());
-      blinkDetector.update(frame.blendshapes, performance.now());
+      if (frame) blinkDetector.update(frame.blendshapes, performance.now());
     }, 100);
 
     const [livenessPassed] = await Promise.all([livenessPromise]);

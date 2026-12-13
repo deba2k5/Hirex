@@ -4,6 +4,7 @@ import { getDb } from '../db.js';
 import { fixEscapes } from '../lib/runner.js';
 import { testKey } from '../lib/codeKey.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
+import { promptText } from '../lib/prompts.js';
 
 const router = express.Router();
 
@@ -87,7 +88,7 @@ router.get('/question-bank', asyncHandler(async (req, res) => {
       qtype: q.qtype,
       category: q.category ?? null,
       subtopic: q.subtopic ?? q.qtype ?? null,
-      prompt: q.prompt,
+      prompt: promptText(q.prompt),
       options: q.options ?? null,
       // answer keys never leave the server; scoring happens in routes/exam.js
       correctAnswer: null,

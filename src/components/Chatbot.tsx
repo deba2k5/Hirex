@@ -12,19 +12,27 @@ const Chatbot = () => {
   ]);
   const [inputText, setInputText] = useState('');
 
+  // Ordered: the first keyword found in the question wins.
   const responses: Record<string, string> = {
-    'hello': "Hello! Welcome to Hirex. I can help you navigate through the platform.",
-    'help': "I can assist you with: 1) Understanding the assessment process 2) Technical requirements 3) How to prepare for interviews 4) Platform navigation",
-    'assessment': "Our assessment has 3 rounds: Technical (25 questions), Live Interview (10 coding problems), and HR Simulation (10 behavioral questions). You can access any round at any time!",
-    'technical': "The technical round includes DSA, aptitude, and quantitative questions. No minimum score required to proceed!",
-    'interview': "The live interview focuses on coding problems and system design. Take your time and think through the solutions.",
-    'hr': "The HR round evaluates communication skills, cultural fit, and behavioral responses. Be authentic and confident!",
-    'roles': "We support assessments for Software Engineer, AI/ML Engineer, Data Scientist, and Product Manager roles.",
-    'login': "You can create an account using your email. We'll send you an OTP for verification.",
-    'forgot': "Click 'Forgot Password' on the login page and we'll send you a reset link via email.",
-    'dashboard': "Recruiters can track candidate progress in real-time through our comprehensive dashboard.",
-    'theme': "You can toggle between light and dark themes using the theme button in the top navigation.",
-    'default': "I'm here to help! You can ask me about assessments, login issues, platform features, or anything else about Hirex."
+    'hello': "Hello! Welcome to Hirex. Ask me about the assessment sections, proctoring, your account or reports.",
+    'help': "I can help with: 1) the six assessment sections 2) camera and screen-share proctoring 3) your account 4) reports and scores.",
+    'camera': "Each section asks for your camera and screen share before it starts. Use Chrome or Edge, allow both, keep your face in view and share your entire screen. Close other apps using the camera first.",
+    'proctor': "Proctoring runs during every section: your camera checks that one face is in view and facing the screen, and screen sharing must stay on. Each event is time-stamped in your report.",
+    'screen': "When a section starts, choose 'Entire screen' in the share dialog. Stopping the share during the exam is recorded as an integrity event.",
+    'coding': "Coding I is two DSA problems; Coding II adds AI-assisted and debugging problems with a limited AI helper. Run the samples, then submit: hidden tests decide your score.",
+    'english': "The English Communication section covers listening, reading, grammar and two short speaking recordings, so allow your microphone too.",
+    'interview': "The technical interview reads your CV (PDF, TXT or Markdown), then asks spoken questions on your projects, DSA, DBMS and CS fundamentals. You answer by voice.",
+    'cv': "Upload a text-based CV (PDF, TXT or Markdown) at the start of the technical interview. Scanned images cannot be read; you can also skip and get general questions.",
+    'assessment': "There are six sections: Hard Aptitude, English Communication, AI Literacy & Technical Knowledge, Coding I, Coding II and a voice technical interview. Take them in any order; each has its own timer.",
+    'section': "There are six sections: Hard Aptitude, English Communication, AI Literacy & Technical Knowledge, Coding I, Coding II and a voice technical interview. Take them in any order; each has its own timer.",
+    'report': "After each section you get a detailed report: score, topic breakdown, question-by-question review and proctoring events. Open 'My reports' any time; you can export it as a PDF.",
+    'score': "Scores are calculated on the server from your answers (and hidden tests for coding), so they are the same for identical answers. See 'My reports' for the breakdown.",
+    'password': "Passwords can't be reset from the site yet. Ask your recruiter or the Hirex admin to reset your account.",
+    'forgot': "Passwords can't be reset from the site yet. Ask your recruiter or the Hirex admin to reset your account.",
+    'login': "Sign in with the email and password you used to create your account. New here? Choose 'Take an assessment', then 'Create account'.",
+    'account': "Create an account with your name, email, year, department, enrollment number and a password of at least 6 characters.",
+    'recruiter': "Recruiters sign in through 'For recruiters' to see live candidates, every report and the proctoring evidence.",
+    'default': "I'm here to help! Ask about the assessment sections, proctoring, your account, or reports."
   };
 
   const handleSendMessage = () => {
@@ -53,7 +61,7 @@ const Chatbot = () => {
   };
 
   return (
-    <>
+    <div className="hirex-chatbot">
       {/* Chat Button */}
       <Button
         onClick={() => setIsOpen(true)}
@@ -126,7 +134,7 @@ const Chatbot = () => {
           </CardContent>
         </Card>
       )}
-    </>
+    </div>
   );
 };
 

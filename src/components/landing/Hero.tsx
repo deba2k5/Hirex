@@ -61,7 +61,7 @@ export default function Hero({ onCandidate, onRecruiter }: Props) {
         <img
           src="/img/creation-hands.webp"
           alt=""
-          fetchPriority="high"
+          {...{ fetchpriority: "high" }}
           className="lx-tone-ivory h-full w-full object-cover object-[62%_48%] opacity-80 [mask-image:linear-gradient(90deg,transparent_0%,#000_30%,#000_88%,transparent_100%)] lg:opacity-100"
         />
         {/* a spark where the two hands almost touch */}

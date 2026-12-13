@@ -493,3 +493,5 @@
   width: 1px;
   height: 30px;
 }
+/* The help chat is hidden during a proctored exam. */
+body.hirex-exam-active .hirex-chatbot { display: none; }
