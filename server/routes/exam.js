@@ -89,6 +89,16 @@ router.get('/sessions/:id/report', requireAuth, loadOwnedSession, asyncHandler(a
     req.db.collection('examResponses').find({ sessionId: session._id }).sort({ createdAt: 1 }).toArray(),
     req.db.collection('violations').find({ sessionId: session._id }).project({ type: 1, severity: 1, message: 1, createdAt: 1 }).sort({ createdAt: 1 }).toArray(),
   ]);
+  // Voice interview: the latest transcript + AI grade per question, and the parsed CV.
+  const isInterview = rounds.includes('technical_interview');
+  const [voiceRows, cv] = isInterview
+    ? await Promise.all([
+        req.db.collection('voiceInterviewResponses').find({ sessionId: session._id }).project({ questionId: 1, transcript: 1, aiScore: 1, feedback: 1, createdAt: 1 }).sort({ createdAt: 1 }).toArray(),
+        req.db.collection('candidateCvs').findOne({ sessionId: session._id }, { projection: { fileName: 1, profile: 1, keywords: 1, aiGenerated: 1 } }),
+      ])
+    : [[], null];
+  const voiceByQuestion = new Map();
+  for (const v of voiceRows) voiceByQuestion.set(String(v.questionId), v);
   const responseByQuestion = new Map();
   for (const response of responses) responseByQuestion.set(String(response.questionId), response);
   // generated interview questions replace the generic ones for that session
@@ -122,6 +132,12 @@ router.get('/sessions/:id/report', requireAuth, loadOwnedSession, asyncHandler(a
       result: !response?.answer?.trim() ? 'unanswered' : response?.score >= (question.points ?? 0) && (question.points ?? 0) > 0 ? 'correct' : 'review',
       score: response?.score ?? 0,
       maxScore: question.points ?? 0,
+      ...(voiceByQuestion.has(String(question._id))
+        ? (() => {
+            const v = voiceByQuestion.get(String(question._id));
+            return { transcript: v.transcript || null, aiScore: typeof v.aiScore === 'number' ? v.aiScore : null, aiFeedback: ended ? v.feedback || null : null };
+          })()
+        : {}),
     };
   });
   const totalScore = questionReport.reduce((sum, question) => sum + question.score, 0);
@@ -145,6 +161,9 @@ router.get('/sessions/:id/report', requireAuth, loadOwnedSession, asyncHandler(a
       topicSummary: [...summary.values()],
       questions: questionReport,
       violations,
+      cv: cv
+        ? { fileName: cv.fileName ?? null, profile: cv.profile ?? null, skills: cv.profile?.skills?.length ? cv.profile.skills : cv.keywords ?? [], aiGenerated: Boolean(cv.aiGenerated) }
+        : null,
     },
   });
 }));
@@ -395,11 +414,11 @@ router.post('/sessions/:id/cv', requireAuth, loadOwnedSession, asyncHandler(asyn
           `${extra}\n\nCV TEXT:\n"""\n${cleanText.slice(0, 14000)}\n"""`;
 
         const tooLong = (list) => list.filter((q) => String(q.prompt).length > 230).length;
-        let ai = await groqJson(SYSTEM, buildPrompt(''), { maxTokens: 6000 });
+        let ai = await groqJson(SYSTEM, buildPrompt(''), { maxTokens: 8000, reasoning: 'medium' });
         let list = Array.isArray(ai.questions) ? ai.questions.filter((q) => q && typeof q.prompt === 'string' && q.prompt.trim()) : [];
         if (list.length < 9 || tooLong(list) > 2) {
           // too wordy or too few: ask once more, stricter
-          const retry = await groqJson(SYSTEM, buildPrompt('REMINDER: your last attempt was too wordy or incomplete. Every question must be ONE short spoken question under 28 words, and you must return all 12.'), { maxTokens: 6000 });
+          const retry = await groqJson(SYSTEM, buildPrompt('REMINDER: your last attempt was too wordy or incomplete. Every question must be ONE short spoken question under 28 words, and you must return all 12.'), { maxTokens: 8000, reasoning: 'medium' });
           const list2 = Array.isArray(retry.questions) ? retry.questions.filter((q) => q && typeof q.prompt === 'string' && q.prompt.trim()) : [];
           if (list2.length >= list.length && tooLong(list2) <= tooLong(list)) {
             ai = retry;

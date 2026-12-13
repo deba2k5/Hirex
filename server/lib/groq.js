@@ -18,8 +18,12 @@ async function post(path, init) {
   return res.json();
 }
 
-/** Ask for a JSON object. Tries the large model, then the small one. */
-export async function groqJson(system, user, { maxTokens = 3000 } = {}) {
+/**
+ * Ask for a JSON object. Tries the large model (openai/gpt-oss-120b), then the small one.
+ * `reasoning` sets gpt-oss's reasoning effort: 'medium' for CV parsing and question writing,
+ * 'low' for quick grading. Reasoning tokens count against the budget, so allow headroom.
+ */
+export async function groqJson(system, user, { maxTokens = 3000, reasoning = 'low' } = {}) {
   if (!groqEnabled()) throw new Error('GROQ_API_KEY is not configured');
   let lastErr;
   for (const model of CHAT_MODELS) {
@@ -30,7 +34,9 @@ export async function groqJson(system, user, { maxTokens = 3000 } = {}) {
         body: JSON.stringify({
           model,
           temperature: 0.4,
-          max_tokens: maxTokens,
+          top_p: 1,
+          max_completion_tokens: Math.max(maxTokens, 1500),
+          reasoning_effort: reasoning,
           response_format: { type: 'json_object' },
           messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
         }),
@@ -67,7 +73,7 @@ export async function groqChat(messages, { maxTokens = 600 } = {}) {
       const data = await post('/chat/completions', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ model, temperature: 0.4, max_tokens: maxTokens, reasoning_effort: 'low', messages }),
+        body: JSON.stringify({ model, temperature: 0.4, max_completion_tokens: maxTokens, reasoning_effort: 'low', messages }),
       });
       const text = data.choices?.[0]?.message?.content?.trim();
       if (text) return text;

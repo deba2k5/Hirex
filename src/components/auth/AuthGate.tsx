@@ -90,7 +90,7 @@ const AuthGate = ({ onBack, onAuthenticated }: AuthGateProps) => {
 
           <div className="lx-glass rounded-[2rem] p-7 sm:p-9">
             <BrandMark className="mb-6 h-12 w-12" />
-            <p className="text-[.7rem] font-semibold uppercase tracking-[.26em] text-champagne">Candidate access</p>
+            <p className="sx-eyebrow text-volt">Candidate access</p>
             <AnimatePresence mode="wait" initial={false}>
               <motion.div
                 key={mode}
@@ -99,8 +99,8 @@ const AuthGate = ({ onBack, onAuthenticated }: AuthGateProps) => {
                 exit={{ opacity: 0, y: -6 }}
                 transition={{ duration: 0.25 }}
               >
-                <h1 className="mt-3 font-display text-[2.7rem] leading-none text-ivory">
-                  {mode === 'signup' ? <>Create your <em className="text-champagne">account.</em></> : <>Welcome <em className="text-champagne">back.</em></>}
+                <h1 className="mt-3 font-display text-[2.9rem] leading-none text-ivory">
+                  {mode === 'signup' ? <>Create your <em className="text-volt">account.</em></> : <>Welcome <em className="text-volt">back.</em></>}
                 </h1>
                 <p className="mt-3 text-[.95rem] text-white/50">
                   {mode === 'signup' ? 'Set up your candidate profile to take assessments.' : 'Sign in to continue to your assessments.'}
@@ -119,7 +119,7 @@ const AuthGate = ({ onBack, onAuthenticated }: AuthGateProps) => {
                   className={`relative z-10 rounded-full py-2.5 text-[.82rem] font-medium transition-colors ${mode === m ? 'text-ink-950' : 'text-white/55 hover:text-ivory'}`}
                 >
                   {mode === m && (
-                    <motion.span layoutId="auth-tab" className="absolute inset-0 -z-10 rounded-full bg-gradient-to-b from-champagne-light to-champagne" transition={{ type: 'spring', stiffness: 400, damping: 34 }} />
+                    <motion.span layoutId="auth-tab" className="absolute inset-0 -z-10 rounded-full bg-volt" transition={{ type: 'spring', stiffness: 400, damping: 34 }} />
                   )}
                   {m === 'signin' ? 'Sign in' : 'Create account'}
                 </button>
@@ -197,39 +197,47 @@ const AuthGate = ({ onBack, onAuthenticated }: AuthGateProps) => {
         </div>
       </div>
 
-      {/* ------------------------------------------------------------ the photograph */}
-      <div className="relative hidden overflow-hidden lg:block">
-        <img src="/img/spotlight-desk.webp" alt="" aria-hidden="true" className="lx-tone-ivory absolute inset-0 h-full w-full object-cover object-[50%_58%]" />
-        <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-r from-ink-950 via-ink-950/30 to-ink-950/20" />
-        <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-ink-950 via-transparent to-ink-950/60" />
-        <div aria-hidden="true" className="absolute inset-0 bg-[radial-gradient(ellipse_at_55%_62%,rgba(216,185,122,.18),transparent_60%)]" />
+      {/* ------------------------------------------------------------ the brief */}
+      <aside className="relative hidden overflow-hidden border-l border-white/[.07] bg-ink-900/60 lg:flex lg:flex-col lg:justify-between lg:p-14">
+        <div aria-hidden="true" className="lx-grid pointer-events-none absolute inset-0 opacity-60" />
+        <div aria-hidden="true" className="pointer-events-none absolute -right-40 top-1/3 h-[520px] w-[520px] rounded-full bg-volt/[.07] blur-[120px]" />
 
-        <div className="absolute inset-x-12 bottom-12">
-          <p className="font-display text-5xl leading-[1.02] text-ivory">
-            A calm room to <span className="lx-text-gold italic">do your best work.</span>
-          </p>
-          <ul className="mt-8 space-y-4">
-            {[
-              [ShieldCheck, 'Fair and consistent', 'Every candidate is scored by the same rules.'],
-              [Video, 'Proctored, not intrusive', 'Camera and screen sharing, only during exams.'],
-              [FileCheck2, 'Clear reports', 'See exactly how each answer was scored.'],
-            ].map(([Icon, t, d]) => {
-              const I = Icon as typeof ShieldCheck;
-              return (
-                <li key={t as string} className="flex gap-4">
-                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-white/10 bg-white/[.05] text-champagne backdrop-blur">
-                    <I className="h-4 w-4" />
-                  </span>
-                  <div>
-                    <p className="font-medium text-ivory">{t as string}</p>
-                    <p className="text-sm text-white/50">{d as string}</p>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
+        <div className="relative flex items-center justify-between">
+          <span className="sx-eyebrow">Before you start</span>
+          <span className="sx-eyebrow flex items-center gap-2"><span className="h-1.5 w-1.5 rounded-full bg-volt" />Proctored</span>
         </div>
-      </div>
+
+        <div className="relative">
+          <p className="text-[clamp(3rem,4.6vw,4.6rem)] font-semibold leading-[.92] tracking-[-0.055em] text-ivory">
+            A calm room to <span className="sx-serif text-volt">do your best work.</span>
+          </p>
+          <ol className="mt-12 grid grid-cols-2 gap-x-8 gap-y-3 border-t border-white/10 pt-8">
+            {['Hard Aptitude', 'English Communication', 'AI Literacy & Tech', 'Coding I · DSA', 'Coding II · AI-assisted', 'Voice interview'].map((t, i) => (
+              <li key={t} className="flex items-baseline gap-3 text-[.95rem] text-white/70">
+                <span className="sx-mono text-[.7rem] text-volt">0{i + 1}</span>
+                {t}
+              </li>
+            ))}
+          </ol>
+        </div>
+
+        <ul className="relative grid gap-px overflow-hidden rounded-2xl border border-white/10 bg-white/10 sm:grid-cols-3">
+          {[
+            [ShieldCheck, 'Fair', 'Scored on the server, by the same rules for everyone.'],
+            [Video, 'Proctored', 'Camera and screen share, only while a section runs.'],
+            [FileCheck2, 'Explained', 'Every answer and event appears in your report.'],
+          ].map(([Icon, t, d]) => {
+            const I = Icon as typeof ShieldCheck;
+            return (
+              <li key={t as string} className="bg-ink-950/90 p-5">
+                <I className="h-4 w-4 text-volt" />
+                <p className="mt-4 font-semibold tracking-[-0.02em] text-ivory">{t as string}</p>
+                <p className="mt-1 text-[.85rem] leading-snug text-white/50">{d as string}</p>
+              </li>
+            );
+          })}
+        </ul>
+      </aside>
     </div>
   );
 };

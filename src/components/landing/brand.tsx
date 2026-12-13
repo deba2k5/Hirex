@@ -1,7 +1,7 @@
 export const BRAND = {
   name: 'Hirex',
   tagline: 'Intelligent talent assessment',
-  repo: 'https://github.com/deba2k5/Recruitix',
+  repo: 'https://github.com/deba2k5/Hirex',
 };
 
 /** The Hirex mark: a liquid, connected "H" in champagne gold, set in a dark rounded tile. */
@@ -10,7 +10,7 @@ export function BrandMark({ className = 'h-9 w-9' }: { className?: string }) {
     <span
       role="img"
       aria-label="Hirex"
-      className={`relative inline-grid place-items-center rounded-[28%] border border-champagne/60 bg-[#0a0c11] ${className}`}
+      className={`relative inline-grid place-items-center rounded-[28%] border border-volt/50 bg-[#0c0c0e] ${className}`}
     >
       <span
         aria-hidden="true"
@@ -32,8 +32,8 @@ export function BrandMark({ className = 'h-9 w-9' }: { className?: string }) {
 
 export function Wordmark({ className = '' }: { className?: string }) {
   return (
-    <span className={`font-display text-[1.65rem] leading-none tracking-tight text-ivory ${className}`}>
-      Hire<span className="italic text-champagne">x</span>
+    <span className={`text-[1.4rem] font-semibold leading-none tracking-[-0.04em] text-ivory ${className}`}>
+      Hire<span className="sx-serif text-[1.08em] text-volt">x</span>
     </span>
   );
 }

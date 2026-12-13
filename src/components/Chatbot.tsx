@@ -65,7 +65,8 @@ const Chatbot = () => {
       {/* Chat Button */}
       <Button
         onClick={() => setIsOpen(true)}
-        className={`lx-btn-gold fixed bottom-6 right-6 w-14 h-14 rounded-full z-50 ${isOpen ? 'hidden' : 'flex'} items-center justify-center`}
+        aria-label="Open help chat"
+        className={`fixed bottom-6 right-6 z-50 h-12 w-12 rounded-full border border-white/15 bg-ink-900/80 text-volt shadow-[0_20px_50px_-20px_rgba(0,0,0,.9)] backdrop-blur-xl transition-colors hover:border-volt/60 hover:bg-ink-800 ${isOpen ? 'hidden' : 'flex'} items-center justify-center`}
       >
         <MessageSquare className="w-6 h-6" />
       </Button>

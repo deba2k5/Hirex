@@ -1,36 +1,32 @@
-import FloatingNav from './FloatingNav';
-import Hero from './Hero';
-import { Integrity, Platform, Process, TrustBar } from './Sections';
-import { Audiences, CtaBand, Faq, LuxFooter } from './Closing';
-import Manifesto from './Manifesto';
-import { Marquee, Preloader } from './fx';
-import { ScrollProgress } from './extras';
+import { SignalHero, SignalNav } from './signal/Hero';
+import { CvToInterview, Faq, Finale, IntegrityTimeline, Numbers, Process, RecruiterPreview, SectionsRail, SignalFooter, SignalMarquee } from './signal/Story';
 
 interface Props {
   onCandidate: () => void;
   onRecruiter: () => void;
 }
 
-/** The public Hirex landing page. */
+/** The public Hirex landing page ("Signal" design). */
 export default function Landing({ onCandidate, onRecruiter }: Props) {
   return (
-    <div className="hirex-home min-h-screen overflow-x-clip bg-ink-950 font-sans text-ivory selection:bg-champagne selection:text-ink-950">
-      <Preloader />
-      <ScrollProgress />
-      <FloatingNav onCandidate={onCandidate} onRecruiter={onRecruiter} />
-      <main>
-        <Hero onCandidate={onCandidate} onRecruiter={onRecruiter} />
-        <Marquee words={['Aptitude', 'Communication', 'AI literacy', 'Interviews', 'Coding']} />
-        <TrustBar />
-        <Manifesto />
-        <Platform />
+    <div className="hirex-home lx-grain min-h-screen overflow-x-clip bg-ink-950 font-sans text-ivory">
+      <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-full focus:bg-volt focus:px-4 focus:py-2 focus:text-ink-950">
+        Skip to content
+      </a>
+      <SignalNav onCandidate={onCandidate} onRecruiter={onRecruiter} />
+      <main id="main">
+        <SignalHero onCandidate={onCandidate} onRecruiter={onRecruiter} />
+        <SignalMarquee />
+        <Numbers />
+        <SectionsRail />
+        <CvToInterview />
+        <IntegrityTimeline />
+        <RecruiterPreview onRecruiter={onRecruiter} />
         <Process />
-        <Integrity />
-        <Audiences onCandidate={onCandidate} onRecruiter={onRecruiter} />
         <Faq />
-        <CtaBand onCandidate={onCandidate} />
+        <Finale onCandidate={onCandidate} onRecruiter={onRecruiter} />
       </main>
-      <LuxFooter onCandidate={onCandidate} onRecruiter={onRecruiter} />
+      <SignalFooter onCandidate={onCandidate} onRecruiter={onRecruiter} />
     </div>
   );
 }

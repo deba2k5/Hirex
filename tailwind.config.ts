@@ -19,24 +19,37 @@ export default {
 		},
 		extend: {
 			fontFamily: {
-				sans: ['"Plus Jakarta Sans"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
-				display: ['"Instrument Serif"', '"Cormorant Garamond"', 'Georgia', 'serif'],
+				sans: ['"Inter Tight"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+				display: ['"Inter Tight"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+				serif: ['"Instrument Serif"', 'Georgia', 'serif'],
+				mono: ['"JetBrains Mono"', 'ui-monospace', 'monospace'],
 			},
 			colors: {
-				// Hirex luxe palette: obsidian ink + champagne gold
+				// Hirex "Signal": graphite ink, bone type, one volt signal colour.
+				// The champagne name is kept so every existing screen picks up volt.
 				ink: {
-					950: '#06070a',
-					900: '#0a0c11',
-					800: '#10131a',
-					700: '#181c26',
-					600: '#232836',
+					950: '#070708',
+					900: '#0c0c0e',
+					800: '#131316',
+					700: '#1b1b1f',
+					600: '#26262b',
 				},
 				champagne: {
-					DEFAULT: '#d8b97a',
-					light: '#f1dfb4',
-					deep: '#a98643',
+					DEFAULT: '#c8ff2e',
+					light: '#e2ff8f',
+					deep: '#8fbf0f',
 				},
-				ivory: '#f4efe4',
+				volt: {
+					DEFAULT: '#c8ff2e',
+					light: '#e2ff8f',
+					deep: '#8fbf0f',
+				},
+				ivory: '#edeae3',
+				signal: {
+					red: '#ff5a4e',
+					amber: '#ffb547',
+					blue: '#7aa7ff',
+				},
 				border: 'hsl(var(--border))',
 				input: 'hsl(var(--input))',
 				ring: 'hsl(var(--ring))',
@@ -116,15 +129,16 @@ export default {
 					to: { backgroundPosition: '-200% 0' }
 				},
 				'pulse-ring': {
-					'0%': { boxShadow: '0 0 0 0 rgba(94,199,154,.45)' },
-					'70%': { boxShadow: '0 0 0 10px rgba(94,199,154,0)' },
-					'100%': { boxShadow: '0 0 0 0 rgba(94,199,154,0)' }
+					'0%': { boxShadow: '0 0 0 0 rgba(200,255,46,.45)' },
+					'70%': { boxShadow: '0 0 0 10px rgba(200,255,46,0)' },
+					'100%': { boxShadow: '0 0 0 0 rgba(200,255,46,0)' }
 				}
 			},
 			animation: {
 				'accordion-down': 'accordion-down 0.2s ease-out',
 				'accordion-up': 'accordion-up 0.2s ease-out',
 				'marquee': 'marquee 40s linear infinite',
+				'marquee-fast': 'marquee 22s linear infinite',
 				'float-slow': 'float-slow 7s ease-in-out infinite',
 				'shimmer': 'shimmer 6s linear infinite',
 				'pulse-ring': 'pulse-ring 2.4s ease-out infinite'

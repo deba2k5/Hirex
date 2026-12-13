@@ -1,349 +1,236 @@
-@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-/* Definition of the design system. All colors, gradients, fonts, etc should be defined here. */
+/* ==========================================================================
+   Hirex "Signal" design system.
+   Graphite surfaces, bone type and one signal colour (volt) that only ever means
+   "act here" or "verified". Tight grotesk headlines, serif-italic accents for the
+   one word that matters, mono for data. Every screen reads these tokens, and the
+   shared class names (hirex-*, lx-*) carry the look, so logic never changes.
+   ========================================================================== */
 
 @layer base {
   :root {
-    /* Hirex is a dark, champagne-on-obsidian product. The component library (cards, inputs,
-       dialogs, outline buttons...) reads these variables, so setting them here themes every
-       screen at once, including pop-ups that render outside the page container. */
-    --background: 228 28% 4%;
-    --foreground: 42 38% 93%;
-
-    --card: 228 22% 7%;
-    --card-foreground: 42 38% 93%;
-
-    --popover: 228 24% 7%;
-    --popover-foreground: 42 38% 93%;
-
-    --primary: 42 54% 69%;
-    --primary-foreground: 38 62% 8%;
-
-    --secondary: 228 16% 13%;
-    --secondary-foreground: 42 38% 93%;
-
-    --muted: 228 16% 13%;
-    --muted-foreground: 40 9% 62%;
-
-    --accent: 228 16% 15%;
-    --accent-foreground: 42 38% 93%;
-
-    --destructive: 0 72% 52%;
+    --background: 240 6% 3%;
+    --foreground: 40 18% 91%;
+    --card: 240 5% 6%;
+    --card-foreground: 40 18% 91%;
+    --popover: 240 5% 6%;
+    --popover-foreground: 40 18% 91%;
+    --primary: 79 100% 59%;
+    --primary-foreground: 75 80% 5%;
+    --secondary: 240 4% 11%;
+    --secondary-foreground: 40 18% 91%;
+    --muted: 240 4% 11%;
+    --muted-foreground: 40 4% 60%;
+    --accent: 240 4% 13%;
+    --accent-foreground: 40 18% 91%;
+    --destructive: 6 88% 58%;
     --destructive-foreground: 0 0% 98%;
+    --border: 240 4% 15%;
+    --input: 240 4% 18%;
+    --ring: 79 100% 59%;
+    --radius: 0.875rem;
 
-    --border: 228 12% 17%;
-    --input: 228 12% 20%;
-    --ring: 42 54% 69%;
+    --sidebar-background: 240 6% 4%;
+    --sidebar-foreground: 40 18% 91%;
+    --sidebar-primary: 79 100% 59%;
+    --sidebar-primary-foreground: 75 80% 5%;
+    --sidebar-accent: 240 4% 12%;
+    --sidebar-accent-foreground: 40 18% 91%;
+    --sidebar-border: 240 4% 15%;
+    --sidebar-ring: 79 100% 59%;
 
-    --radius: 0.75rem;
-
-    --sidebar-background: 228 28% 5%;
-    --sidebar-foreground: 42 38% 93%;
-    --sidebar-primary: 42 54% 69%;
-    --sidebar-primary-foreground: 38 62% 8%;
-    --sidebar-accent: 228 16% 14%;
-    --sidebar-accent-foreground: 42 38% 93%;
-    --sidebar-border: 228 12% 17%;
-    --sidebar-ring: 42 54% 69%;
+    /* named tokens (the --lx-gold names are kept; they now hold volt) */
+    --lx-ink: #070708;
+    --lx-ink-2: #0c0c0e;
+    --lx-gold: #c8ff2e;
+    --lx-gold-light: #e2ff8f;
+    --lx-gold-deep: #8fbf0f;
+    --lx-ivory: #edeae3;
+    --lx-line: rgba(237, 234, 227, 0.09);
+    --lx-line-strong: rgba(237, 234, 227, 0.16);
+    --lx-ease: cubic-bezier(0.22, 1, 0.36, 1);
+    --lx-ease-io: cubic-bezier(0.65, 0, 0.35, 1);
   }
 
-  /* ==========================================================================
-     Hirex luxe system — obsidian ink + champagne gold.
-     The same class names the app already uses (hirex-*) now carry the new look,
-     so every screen (sign-in, exam, reports) updates without touching its logic.
-     ========================================================================== */
+  * { @apply border-border; }
 
-  :root {
-    --lx-ink: #06070a;
-    --lx-ink-2: #0a0c11;
-    --lx-gold: #d8b97a;
-    --lx-gold-light: #f1dfb4;
-    --lx-gold-deep: #a98643;
-    --lx-ivory: #f4efe4;
-    --lx-line: rgba(255, 255, 255, 0.09);
-    --lx-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  html { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility; }
+  html, body, button, input, textarea, select {
+    font-family: "Inter Tight", ui-sans-serif, system-ui, sans-serif;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-feature-settings: "ss01", "cv11", "tnum" 0;
+    letter-spacing: -0.005em;
+  }
+  :focus-visible { outline: 2px solid var(--lx-gold); outline-offset: 3px; border-radius: 6px; }
+  ::selection { background: var(--lx-gold); color: #0b0d02; }
+}
+
+@layer components {
+  /* Display headings: tight grotesk; an <em> inside turns into the serif-italic accent. */
+  .font-display { font-weight: 600; letter-spacing: -0.045em; line-height: .95; }
+  .font-display em,
+  .hirex-app-shell h1 em,
+  .hirex-app-shell h2 em,
+  .sx-serif {
+    font-family: "Instrument Serif", Georgia, serif;
+    font-style: italic;
+    font-weight: 400;
+    letter-spacing: -0.02em;
+  }
+  .sx-mono { font-family: "JetBrains Mono", ui-monospace, monospace; letter-spacing: 0; }
+  .sx-eyebrow {
+    font-family: "JetBrains Mono", ui-monospace, monospace;
+    font-size: .7rem; font-weight: 500; letter-spacing: .14em; text-transform: uppercase;
+    color: rgba(237, 234, 227, .5);
   }
 
-  /* a fine film-grain used on dark surfaces (inline SVG noise, no image file) */
+  /* film grain (inline SVG noise, no image file) */
   .lx-grain::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    opacity: 0.05;
-    mix-blend-mode: overlay;
-    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+    content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .06; mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
   }
-
-  /* hairline grid that fades out toward the edges */
   .lx-grid {
     background-image:
-      linear-gradient(to right, rgba(255,255,255,.045) 1px, transparent 1px),
-      linear-gradient(to bottom, rgba(255,255,255,.045) 1px, transparent 1px);
-    background-size: 72px 72px;
+      linear-gradient(to right, rgba(237,234,227,.05) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(237,234,227,.05) 1px, transparent 1px);
+    background-size: 80px 80px;
     -webkit-mask-image: radial-gradient(ellipse 70% 60% at 50% 30%, #000 30%, transparent 75%);
     mask-image: radial-gradient(ellipse 70% 60% at 50% 30%, #000 30%, transparent 75%);
   }
 
-  .lx-text-gold {
-    background: linear-gradient(100deg, var(--lx-gold-deep), var(--lx-gold-light) 45%, var(--lx-gold) 70%, var(--lx-gold-deep));
-    background-size: 200% 100%;
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
-  }
+  /* the signal colour as text */
+  .lx-text-gold { color: var(--lx-gold); }
 
-  /* glass surface */
+  /* surfaces: flat graphite with a hairline and a faint top light, no heavy glass */
   .lx-glass {
-    background: linear-gradient(180deg, rgba(255,255,255,.065), rgba(255,255,255,.025));
+    background: linear-gradient(180deg, rgba(237,234,227,.045), rgba(237,234,227,.015));
     border: 1px solid var(--lx-line);
-    -webkit-backdrop-filter: blur(22px) saturate(130%);
-    backdrop-filter: blur(22px) saturate(130%);
-    box-shadow: 0 30px 80px -40px rgba(0,0,0,.8), inset 0 1px 0 rgba(255,255,255,.07);
+    -webkit-backdrop-filter: blur(18px) saturate(120%);
+    backdrop-filter: blur(18px) saturate(120%);
+    box-shadow: 0 40px 80px -50px rgba(0,0,0,.9), inset 0 1px 0 rgba(237,234,227,.06);
   }
 
-  /* primary action: champagne with a soft inner highlight and a slow sheen on hover */
+  /* primary action: solid volt, ink text; the fill wipes to bone on hover */
   .lx-btn-gold {
-    position: relative;
-    overflow: hidden;
-    isolation: isolate;
-    color: #1a1305 !important;
-    font-weight: 600;
-    background: linear-gradient(180deg, #f1dfb4, #d8b97a 55%, #c6a15f) !important;
-    box-shadow: 0 1px 0 rgba(255,255,255,.55) inset, 0 12px 30px -12px rgba(216,185,122,.55), 0 0 0 1px rgba(169,134,67,.5);
-    transition: transform .35s var(--lx-ease), box-shadow .35s var(--lx-ease), filter .35s;
+    position: relative; overflow: hidden; isolation: isolate;
+    color: #0b0d02 !important; font-weight: 600; letter-spacing: -0.01em;
+    background: var(--lx-gold) !important;
+    border: 0;
+    box-shadow: 0 0 0 1px rgba(200,255,46,.35), 0 18px 40px -18px rgba(200,255,46,.55);
+    transition: transform .45s var(--lx-ease), box-shadow .45s var(--lx-ease);
   }
-  .lx-btn-gold::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    background: linear-gradient(110deg, transparent 30%, rgba(255,255,255,.55) 50%, transparent 70%);
-    transform: translateX(-120%);
-    transition: transform .8s var(--lx-ease);
+  .lx-btn-gold::before {
+    content: ""; position: absolute; inset: 0; z-index: -1; background: var(--lx-ivory);
+    transform: translateY(101%); transition: transform .55s var(--lx-ease);
   }
-  .lx-btn-gold:hover { transform: translateY(-2px); box-shadow: 0 1px 0 rgba(255,255,255,.6) inset, 0 18px 40px -14px rgba(216,185,122,.7), 0 0 0 1px rgba(169,134,67,.6); }
-  .lx-btn-gold:hover::after { transform: translateX(120%); }
-  .lx-btn-gold:active { transform: translateY(0); }
+  .lx-btn-gold:hover::before { transform: translateY(0); }
+  .lx-btn-gold:hover { transform: translateY(-1px); box-shadow: 0 0 0 1px rgba(237,234,227,.5), 0 22px 44px -18px rgba(237,234,227,.35); }
+  .lx-btn-gold:active { transform: translateY(0) scale(.985); }
+  .lx-btn-gold:disabled { opacity: 1 !important; transform: none; box-shadow: none; cursor: not-allowed;
+    background: rgba(237,234,227,.07) !important; color: rgba(237,234,227,.38) !important; }
+  .lx-btn-gold:disabled::before { display: none; }
 
   .lx-btn-glass {
     color: var(--lx-ivory) !important;
-    background: rgba(255,255,255,.05) !important;
-    border: 1px solid rgba(255,255,255,.14);
-    -webkit-backdrop-filter: blur(10px);
-    backdrop-filter: blur(10px);
-    transition: background .3s, border-color .3s, transform .35s var(--lx-ease);
+    background: rgba(237,234,227,.04) !important;
+    border: 1px solid var(--lx-line-strong);
+    transition: background .35s, border-color .35s, transform .45s var(--lx-ease), color .35s;
   }
-  .lx-btn-glass:hover { background: rgba(255,255,255,.1); border-color: rgba(216,185,122,.5); transform: translateY(-2px); }
+  .lx-btn-glass:hover { background: rgba(237,234,227,.09) !important; border-color: rgba(237,234,227,.35); transform: translateY(-1px); }
 
-  /* ------------------------------------------------------------------
-     Photography treatments. The supplied images are black-and-white (or purple/teal), so they
-     are normalised into the site palette: warm ivory, or full champagne gold.
-     ------------------------------------------------------------------ */
-  .lx-tone-ivory { filter: grayscale(1) sepia(.2) contrast(1.1) brightness(.96); }
-  .lx-tone-gold  { filter: grayscale(1) sepia(.95) saturate(2.6) hue-rotate(-14deg) contrast(1.12) brightness(.9); }
+  /* photography: high-contrast monochrome, so pictures sit quietly under the type */
+  .lx-tone-ivory { filter: grayscale(1) contrast(1.15) brightness(.92); }
+  .lx-tone-gold  { filter: grayscale(1) contrast(1.2) brightness(.85); }
 
   .lx-outline {
     color: transparent;
-    -webkit-text-stroke: 1px rgba(244, 239, 228, 0.3);
+    -webkit-text-stroke: 1px rgba(237, 234, 227, 0.28);
     transition: -webkit-text-stroke-color .4s, color .4s;
   }
 
   @keyframes lx-scan {
-    0%   { transform: translateY(-30%); opacity: 0; }
-    15%  { opacity: 1; }
-    85%  { opacity: 1; }
-    100% { transform: translateY(520%); opacity: 0; }
+    0% { transform: translateY(-30%); opacity: 0; } 15%, 85% { opacity: 1; } 100% { transform: translateY(520%); opacity: 0; }
   }
-  .lx-scan {
-    animation: lx-scan 4.8s cubic-bezier(.4,0,.2,1) infinite;
-    background: linear-gradient(180deg, transparent, rgba(241,223,180,.55) 50%, transparent);
-  }
+  .lx-scan { animation: lx-scan 4.8s cubic-bezier(.4,0,.2,1) infinite; background: linear-gradient(180deg, transparent, rgba(200,255,46,.5) 50%, transparent); }
 
-  /* ------------------------------------------------------------------
-     Inner app screens (kept class names)
-     ------------------------------------------------------------------ */
-  .hirex-home {
-    position: relative;
-    isolation: isolate;
-    background-color: var(--lx-ink);
-  }
+  /* ------------------------------------------------------------------ inner app */
+  .hirex-home { position: relative; isolation: isolate; background-color: var(--lx-ink); }
 
   .hirex-app-shell {
-    position: relative;
-    min-height: 100vh;
-    color: var(--lx-ivory);
+    position: relative; min-height: 100vh; color: var(--lx-ivory);
     background:
-      radial-gradient(ellipse 60% 45% at 85% -5%, rgba(216,185,122,.13), transparent 60%),
-      radial-gradient(ellipse 50% 40% at 0% 100%, rgba(120,140,255,.07), transparent 60%),
+      radial-gradient(ellipse 55% 40% at 90% -10%, rgba(200,255,46,.07), transparent 60%),
+      radial-gradient(ellipse 45% 35% at -5% 105%, rgba(237,234,227,.04), transparent 60%),
       var(--lx-ink);
   }
   .hirex-app-shell::before {
-    content: "";
-    position: fixed;
-    inset: 0;
-    z-index: 0;
-    pointer-events: none;
-    opacity: .5;
+    content: ""; position: fixed; inset: 0; z-index: 0; pointer-events: none; opacity: .55;
     background-image:
-      linear-gradient(to right, rgba(255,255,255,.03) 1px, transparent 1px),
-      linear-gradient(to bottom, rgba(255,255,255,.03) 1px, transparent 1px);
-    background-size: 64px 64px;
-    -webkit-mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, #000 20%, transparent 80%);
-    mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, #000 20%, transparent 80%);
+      linear-gradient(to right, rgba(237,234,227,.035) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(237,234,227,.035) 1px, transparent 1px);
+    background-size: 80px 80px;
+    -webkit-mask-image: radial-gradient(ellipse 85% 65% at 50% 0%, #000 15%, transparent 80%);
+    mask-image: radial-gradient(ellipse 85% 65% at 50% 0%, #000 15%, transparent 80%);
   }
-  /* a lone figure in a pool of light, fading in from the right edge of every inner screen */
   .hirex-app-shell::after {
-    content: "";
-    position: fixed;
-    inset: 0 0 0 38%;
-    z-index: 0;
-    pointer-events: none;
-    opacity: .5;
-    background: url('/img/spotlight-desk.webp') center 40% / cover no-repeat;
-    filter: grayscale(1) sepia(.25) contrast(1.1) brightness(.8);
-    -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 55%, #000 100%);
-    mask-image: linear-gradient(90deg, transparent 0%, #000 55%, #000 100%);
-  }
-  @media (max-width: 900px) {
-    .hirex-app-shell::after { inset: 0; opacity: .22; -webkit-mask-image: none; mask-image: none; }
+    content: ""; position: fixed; inset: 0; z-index: 0; pointer-events: none; opacity: .05; mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
   }
   .hirex-app-shell > * { position: relative; z-index: 1; }
 
-  /* serif for screen headings, the way the landing page does it */
   .hirex-app-shell h1,
-  .hirex-app-shell h2 {
-    font-family: "Instrument Serif", Georgia, serif;
-    font-weight: 400;
-    letter-spacing: -0.01em;
-  }
+  .hirex-app-shell h2 { font-family: "Inter Tight", ui-sans-serif, sans-serif; font-weight: 600; letter-spacing: -0.04em; }
+  .hirex-app-shell h3 { letter-spacing: -0.02em; }
 
   .hirex-card {
     border-color: var(--lx-line) !important;
     border-radius: 1.25rem !important;
-    background: linear-gradient(180deg, rgba(255,255,255,.06), rgba(255,255,255,.022)) !important;
-    -webkit-backdrop-filter: blur(20px);
-    backdrop-filter: blur(20px);
-    box-shadow: 0 30px 70px -40px rgba(0,0,0,.85), inset 0 1px 0 rgba(255,255,255,.07);
-    transition: border-color .4s, transform .5s var(--lx-ease), box-shadow .5s;
+    background: linear-gradient(180deg, rgba(237,234,227,.045), rgba(237,234,227,.015)) !important;
+    box-shadow: 0 40px 80px -55px rgba(0,0,0,.95), inset 0 1px 0 rgba(237,234,227,.05);
+    transition: border-color .45s, transform .55s var(--lx-ease), box-shadow .55s;
   }
-  .hirex-card:hover { border-color: rgba(216,185,122,.35) !important; }
+  .hirex-card:hover { border-color: var(--lx-line-strong) !important; }
 
   .hirex-action {
-    min-height: 3rem;
-    border-radius: .85rem !important;
-    box-shadow: 0 12px 30px -14px rgba(0,0,0,.7);
-    transition: transform 220ms var(--lx-ease), box-shadow 220ms var(--lx-ease), filter 220ms;
+    min-height: 3rem; border-radius: 999px !important;
+    transition: transform 260ms var(--lx-ease), box-shadow 260ms var(--lx-ease), filter 260ms;
   }
-  .hirex-action:hover { transform: translateY(-2px); box-shadow: 0 18px 36px -14px rgba(0,0,0,.8); }
+  .hirex-action:hover { transform: translateY(-1px); }
 
-  .hirex-report .rounded-lg,
-  .hirex-report .rounded-md { border-radius: .9rem; }
-
+  .hirex-report .rounded-lg, .hirex-report .rounded-md { border-radius: .9rem; }
   .hirex-footer { background: var(--lx-ink); }
+  .floating-nav { box-shadow: 0 24px 60px -20px rgba(0,0,0,.8), inset 0 1px 0 rgba(237,234,227,.08); }
+  .glass-panel { -webkit-backdrop-filter: blur(24px) saturate(115%); backdrop-filter: blur(24px) saturate(115%); }
 
-  /* old floating-nav helper, now matched to the new nav */
-  .floating-nav {
-    box-shadow: 0 24px 60px -20px rgba(0,0,0,.7), inset 0 1px 0 rgba(255,255,255,.1);
-  }
-
-  .glass-panel {
-    -webkit-backdrop-filter: blur(26px) saturate(115%);
-    backdrop-filter: blur(26px) saturate(115%);
-  }
-
-  /* kept for any legacy markup that still uses these */
-  .hirex-button {
-    position: relative;
-    min-width: 156px;
-    transition: transform 220ms var(--lx-ease), box-shadow 220ms var(--lx-ease);
-  }
-  .hirex-button:hover { transform: translateY(-2px); }
+  .hirex-button { position: relative; min-width: 156px; transition: transform 260ms var(--lx-ease); }
+  .hirex-button:hover { transform: translateY(-1px); }
   .hirex-button-hero { min-width: 220px; }
   .hirex-button-wide { min-width: 100%; }
   .hirex-button-small { min-width: 164px; }
 
-  /* ------------------------------------------------------------------
-     Focus + selection that match the palette
-     ------------------------------------------------------------------ */
-  .hirex-home ::selection,
-  .hirex-app-shell ::selection { background: var(--lx-gold); color: #1a1305; }
-
-  /* browser autofill would otherwise paint inputs pale blue on the dark screens */
   .hirex-app-shell input:-webkit-autofill,
   .hirex-app-shell input:-webkit-autofill:hover,
   .hirex-app-shell input:-webkit-autofill:focus {
-    -webkit-text-fill-color: var(--lx-ivory);
-    caret-color: var(--lx-ivory);
-    -webkit-box-shadow: 0 0 0 1000px #10131a inset;
-    transition: background-color 9999s ease-in-out 0s;
+    -webkit-text-fill-color: var(--lx-ivory); caret-color: var(--lx-ivory);
+    -webkit-box-shadow: 0 0 0 1000px #121215 inset; transition: background-color 9999s ease-in-out 0s;
   }
+
+  /* thin, quiet scrollbars on dark surfaces */
+  .hirex-app-shell *::-webkit-scrollbar, .hirex-home *::-webkit-scrollbar { width: 10px; height: 10px; }
+  .hirex-app-shell *::-webkit-scrollbar-thumb, .hirex-home *::-webkit-scrollbar-thumb { background: rgba(237,234,227,.12); border-radius: 99px; border: 3px solid transparent; background-clip: padding-box; }
+
+  /* The help chat is hidden during a proctored exam. */
+  body.hirex-exam-active .hirex-chatbot { display: none; }
 
   @media (prefers-reduced-motion: reduce) {
-    .lx-btn-gold, .lx-btn-gold::after, .lx-btn-glass, .hirex-card, .hirex-action { transition: none; }
-    .animate-marquee, .animate-float-slow, .animate-shimmer, .animate-pulse-ring { animation: none !important; }
-  }
-
-  .dark {
-    --background: 222.2 84% 4.9%;
-    --foreground: 210 40% 98%;
-
-    --card: 222.2 84% 4.9%;
-    --card-foreground: 210 40% 98%;
-
-    --popover: 222.2 84% 4.9%;
-    --popover-foreground: 210 40% 98%;
-
-    --primary: 210 40% 98%;
-    --primary-foreground: 222.2 47.4% 11.2%;
-
-    --secondary: 217.2 32.6% 17.5%;
-    --secondary-foreground: 210 40% 98%;
-
-    --muted: 217.2 32.6% 17.5%;
-    --muted-foreground: 215 20.2% 65.1%;
-
-    --accent: 217.2 32.6% 17.5%;
-    --accent-foreground: 210 40% 98%;
-
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 210 40% 98%;
-
-    --border: 217.2 32.6% 17.5%;
-    --input: 217.2 32.6% 17.5%;
-    --ring: 212.7 26.8% 83.9%;
-    --sidebar-background: 240 5.9% 10%;
-    --sidebar-foreground: 240 4.8% 95.9%;
-    --sidebar-primary: 224.3 76.3% 48%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 240 3.7% 15.9%;
-    --sidebar-accent-foreground: 240 4.8% 95.9%;
-    --sidebar-border: 240 3.7% 15.9%;
-    --sidebar-ring: 217.2 91.2% 59.8%;
-  }
-}
-
-@layer base {
-  * {
-    @apply border-border;
-  }
-
-  html,
-  body,
-  button,
-  input,
-  textarea,
-  select {
-    font-family: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
-  }
-
-  body {
-    @apply bg-background text-foreground;
-    font-feature-settings: "cv11", "ss01";
+    .lx-btn-gold, .lx-btn-gold::before, .lx-btn-glass, .hirex-card, .hirex-action { transition: none; }
+    .animate-marquee, .animate-float-slow, .animate-shimmer, .animate-pulse-ring, .lx-scan { animation: none !important; }
   }
 }
 
@@ -493,5 +380,3 @@
   width: 1px;
   height: 30px;
 }
-/* The help chat is hidden during a proctored exam. */
-body.hirex-exam-active .hirex-chatbot { display: none; }
