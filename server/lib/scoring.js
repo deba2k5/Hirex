@@ -50,6 +50,12 @@ export async function scoreResponse(db, session, question, answer) {
 
   if (question.qtype === 'mcq') return text === question.correctAnswer ? points : 0;
 
+  // scheduled (uploaded-paper) exams: quick offline score while the exam runs; the AI marks written answers at submission
+  if (question.round === 'scheduled') {
+    const { quickScore } = await import('./scheduler.js');
+    return quickScore(question, text);
+  }
+
   if (question.qtype === 'coding') {
     const sub = await db.collection('codeSubmissions').find({ sessionId: session._id, questionId: question._id }).sort({ createdAt: -1 }).limit(1).next();
     return sub && sub.total ? Math.round(points * (sub.passed / sub.total) * 10) / 10 : 0;

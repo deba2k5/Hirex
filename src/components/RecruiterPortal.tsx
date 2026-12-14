@@ -2,14 +2,17 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { apiDelete, apiGet } from '@/lib/api';
 import AppHeader, { HeaderButton } from '@/components/shell/AppHeader';
 import SystemHealth from '@/components/admin/SystemHealth';
+import ExamScheduler from '@/components/admin/ExamScheduler';
+import MailAgentPanel from '@/components/admin/MailAgentPanel';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
-  Activity, ArrowUpRight, ChevronRight, Download, FileText, Loader, RefreshCw, Search, ShieldAlert, Trash2, X,
+  Activity, ArrowUpRight, Bot, CalendarClock, Users, ChevronRight, Download, FileText, Loader, RefreshCw, Search, ShieldAlert, Trash2, X,
 } from 'lucide-react';
 
 interface SessionSummary {
   id: string;
   section: string;
+  title?: string | null;
   status: string;
   startedAt: string | null;
   endedAt: string | null;
@@ -81,7 +84,7 @@ const SECTIONS: Array<{ key: string; name: string; short: string }> = [
   { key: 'coding2', name: 'Coding II', short: 'C2' },
   { key: 'technical_interview', name: 'Technical Interview', short: 'INT' },
 ];
-const sectionName = (section: string) => SECTIONS.find((s) => s.key === section)?.name ?? section.replaceAll('_', ' ');
+const sectionName = (section: string) => section === 'scheduled' ? 'Scheduled exam' : SECTIONS.find((s) => s.key === section)?.name ?? section.replaceAll('_', ' ');
 
 const DONE = ['submitted', 'auto_submitted'];
 const STATUS: Record<string, { label: string; cls: string }> = {
@@ -225,6 +228,7 @@ const RecruiterPortal = ({ onBack }: { onBack: () => void }) => {
   const [reportLoading, setReportLoading] = useState(false);
   const [error, setError] = useState('');
   const [, tick] = useState(0);
+  const [tab, setTab] = useState<'candidates' | 'exams' | 'mail'>('candidates');
 
   const loadOverview = async (silent = false) => {
     if (!silent) {
@@ -370,10 +374,20 @@ const RecruiterPortal = ({ onBack }: { onBack: () => void }) => {
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="sx-eyebrow text-volt">Hirex operations</p>
-            <h1 className="mt-2 text-4xl leading-[1.05] tracking-tight text-ivory sm:text-5xl">Candidate <em>command center.</em></h1>
-            <p className="mt-3 max-w-xl text-[.95rem] text-white/50">Enrollment, progress, AI-graded reports and integrity signals for every candidate, refreshed every 15 seconds.</p>
+            {tab === 'candidates' && <>
+              <h1 className="mt-2 text-4xl leading-[1.05] tracking-tight text-ivory sm:text-5xl">Candidate <em>command center.</em></h1>
+              <p className="mt-3 max-w-xl text-[.95rem] text-white/50">Enrollment, progress, AI-graded reports and integrity signals for every candidate, refreshed every 15 seconds.</p>
+            </>}
+            {tab === 'exams' && <>
+              <h1 className="mt-2 text-4xl leading-[1.05] tracking-tight text-ivory sm:text-5xl">Scheduled <em>exams.</em></h1>
+              <p className="mt-3 max-w-xl text-[.95rem] text-white/50">Upload a question paper, let the AI build the exam, schedule it and send it straight to registered candidates' portals.</p>
+            </>}
+            {tab === 'mail' && <>
+              <h1 className="mt-2 text-4xl leading-[1.05] tracking-tight text-ivory sm:text-5xl">Mail <em>agent.</em></h1>
+              <p className="mt-3 max-w-xl text-[.95rem] text-white/50">Schedule notices, 30-minute reminders and delivery status for every exam email.</p>
+            </>}
           </div>
-          <div className="flex items-center gap-2">
+          <div className={`flex items-center gap-2 ${tab === 'candidates' ? '' : 'hidden'}`}>
             <span className="sx-mono hidden text-[.7rem] text-white/35 sm:inline">updated {ago(overview?.generatedAt)}</span>
             <button onClick={() => void loadOverview(true)} className="lx-btn-glass inline-flex h-10 items-center gap-2 rounded-full px-4 text-[.8rem]" aria-label="Refresh">
               <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} /> Refresh
@@ -386,7 +400,24 @@ const RecruiterPortal = ({ onBack }: { onBack: () => void }) => {
 
         {error && <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-signal-red/30 bg-signal-red/10 p-4 text-sm text-red-200">{error}<button onClick={() => setError('')} aria-label="Dismiss"><X className="h-4 w-4" /></button></div>}
 
-        {loading ? (
+        <nav className="flex flex-wrap gap-1 rounded-full border border-white/[.08] bg-ink-900/70 p-1 sm:inline-flex" aria-label="Console sections">
+          {([['candidates', 'Candidates', Users], ['exams', 'Scheduled exams', CalendarClock], ['mail', 'Mail agent', Bot]] as const).map(([k, label, Icon]) => (
+            <button key={k} onClick={() => setTab(k)} aria-current={tab === k ? 'page' : undefined} className={`relative inline-flex items-center gap-2 rounded-full px-4 py-2 text-[.82rem] transition ${tab === k ? 'text-ink-950' : 'text-white/60 hover:text-ivory'}`}>
+              {tab === k && <motion.span layoutId="console-tab" className="absolute inset-0 rounded-full bg-volt" transition={{ type: 'spring', stiffness: 420, damping: 34 }} />}
+              <Icon className="relative h-3.5 w-3.5" /><span className="relative">{label}</span>
+            </button>
+          ))}
+        </nav>
+
+        {tab === 'exams' && (
+          <ExamScheduler
+            candidates={candidates.map((c) => ({ id: c.id, name: c.name, email: c.email, department: c.department, enrollmentNo: c.enrollmentNo }))}
+            ReportView={ReportView}
+          />
+        )}
+        {tab === 'mail' && <MailAgentPanel />}
+
+        {tab === 'candidates' && (loading ? (
           <div className="flex items-center justify-center py-28 text-white/60"><Loader className="mr-3 h-5 w-5 animate-spin" />Loading candidate records…</div>
         ) : overview && (
           <>
@@ -459,7 +490,7 @@ const RecruiterPortal = ({ onBack }: { onBack: () => void }) => {
                         <Avatar c={c} size="h-7 w-7 text-[.6rem]" />
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-[.8rem] text-ivory group-hover:text-volt">{c.name || c.email}</span>
-                          <span className="block truncate text-[.7rem] text-white/40">{sectionName(s.section)} · {statusOf(s.status).label}</span>
+                          <span className="block truncate text-[.7rem] text-white/40">{s.title ?? sectionName(s.section)} · {statusOf(s.status).label}</span>
                         </span>
                         <span className="text-right">
                           <span className={`sx-mono block text-[.75rem] font-semibold ${tone(s.percentage)}`}>{s.percentage == null ? '—' : `${s.percentage}%`}</span>
@@ -556,7 +587,7 @@ const RecruiterPortal = ({ onBack }: { onBack: () => void }) => {
               </div>
             </section>
           </>
-        )}
+        ))}
       </main>
 
       {/* candidate drawer */}
@@ -614,7 +645,7 @@ const RecruiterPortal = ({ onBack }: { onBack: () => void }) => {
                           <div className={`rounded-xl border p-4 transition-colors ${open ? 'border-volt/30 bg-volt/[.03]' : 'border-white/[.08] bg-ink-900/70'}`}>
                             <div className="flex flex-wrap items-center justify-between gap-3">
                               <div className="min-w-0">
-                                <p className="font-medium text-ivory">{sectionName(session.section)}</p>
+                                <p className="font-medium text-ivory">{session.title ?? sectionName(session.section)}</p>
                                 <p className="sx-mono text-[.68rem] text-white/35">{dateLabel(session.startedAt)}</p>
                               </div>
                               <div className="flex items-center gap-2">

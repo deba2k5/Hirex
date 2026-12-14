@@ -21,6 +21,8 @@ interface Report {
   topicSummary: TopicSummary[]; questions: QuestionResult[];
   violations: Array<{ type: string; severity: string; message: string }>;
   cv?: { fileName: string | null; profile: CvProfile | null; skills: string[]; aiGenerated: boolean } | null;
+  examTitle?: string | null;
+  answersHidden?: boolean;
 }
 
 type Filter = 'all' | 'correct' | 'review' | 'unanswered';
@@ -110,7 +112,7 @@ const ExamReport = ({ sessionId, onContinue }: { sessionId: string; onContinue: 
       {/* Header */}
       <header className="mb-8 flex flex-wrap items-end justify-between gap-6">
         <div>
-          <p className="sx-eyebrow text-volt">{report.section ? report.section.replace(/_/g, ' ') : 'Assessment'} · report</p>
+          <p className="sx-eyebrow text-volt">{report.section === 'scheduled' ? report.examTitle ?? 'Scheduled exam' : report.section ? report.section.replace(/_/g, ' ') : 'Assessment'} · report</p>
           <h1 className="mt-3 text-[clamp(2.4rem,5vw,4rem)] font-semibold leading-[.95] tracking-[-0.045em] text-ivory">
             How it <em>went.</em>
           </h1>
@@ -203,8 +205,14 @@ const ExamReport = ({ sessionId, onContinue }: { sessionId: string; onContinue: 
           </Panel>
         )}
 
+        {report.answersHidden && (
+          <section className="rounded-[1.4rem] border border-white/10 bg-ink-900/70 p-6 text-white/60">
+            The question-by-question breakdown and answer key open when the exam window closes for everyone. Your score above is final for multiple-choice questions; written answers have been marked by the AI.
+          </section>
+        )}
+
         {/* Questions */}
-        <Panel eyebrow={isVoice ? 'Interview' : 'Answers'} title={isVoice ? 'Question by question, with transcripts' : 'Question by question'}>
+        {!report.answersHidden && <Panel eyebrow={isVoice ? 'Interview' : 'Answers'} title={isVoice ? 'Question by question, with transcripts' : 'Question by question'}>
           <div className="report-no-print mb-5 flex flex-wrap gap-2" role="tablist" aria-label="Filter questions">
             {(['all', 'correct', 'review', 'unanswered'] as Filter[]).map((key) => (
               <button key={key} role="tab" aria-selected={filter === key} onClick={() => setFilter(key)}
@@ -270,7 +278,7 @@ const ExamReport = ({ sessionId, onContinue }: { sessionId: string; onContinue: 
             })}
             {filteredQuestions.length === 0 && <li className="rounded-2xl border border-dashed border-white/10 p-6 text-center text-sm text-white/45">Nothing here.</li>}
           </ol>
-        </Panel>
+        </Panel>}
 
         {report.violations.length > 0 && (
           <Panel eyebrow="Integrity" title="Proctoring activity">

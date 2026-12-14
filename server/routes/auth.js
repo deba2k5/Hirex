@@ -7,6 +7,7 @@ import { getDb } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
 import { toUserDto } from '../lib/sanitize.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
+import { tickInBackground } from '../lib/scheduler.js';
 
 const router = express.Router();
 const TOKEN_EXPIRY = '7d';
@@ -117,6 +118,7 @@ router.post('/recruiter-login', asyncHandler(async (req, res) => {
 const lastBeat = new Map();
 router.post('/heartbeat', requireAuth, asyncHandler(async (req, res) => {
   const page = typeof req.body?.page === 'string' ? req.body.page.slice(0, 40) : null;
+  void tickInBackground(); // candidates online drive the mail agent's clock (reminders go out on time without a cron)
   // presence only needs ~1 write a minute per candidate: skip writes that would change nothing visible
   const last = lastBeat.get(req.userId);
   if (last && last.page === page && Date.now() - last.at < 45_000) return res.json({ ok: true });

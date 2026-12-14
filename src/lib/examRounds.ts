@@ -1,7 +1,7 @@
 import { apiGet, apiPost } from './api';
 import { calculateSemanticSimilarity } from '@/utils/semanticSimilarity';
 
-export type RoundName = 'english' | 'aptitude' | 'ai_technical' | 'coding1' | 'coding2' | 'technical_interview' | 'technical' | 'personal' | 'hr';
+export type RoundName = 'english' | 'aptitude' | 'ai_technical' | 'coding1' | 'coding2' | 'technical_interview' | 'technical' | 'personal' | 'hr' | 'scheduled';
 
 export interface QuestionBankRow {
   id: string;
@@ -79,4 +79,14 @@ export async function submitRoundResponses(sessionId: string, responses: Persist
 /** Persists the round's score/pct, advances current round, and finalizes the session after HR. */
 export async function recordRoundScore(sessionId: string, round: RoundName, score: number, pct: number): Promise<void> {
   await apiPost(`/api/exam/sessions/${sessionId}/round-score`, { round, score, pct });
+}
+
+/** Saved answers of an attempt (scheduled exams resume where the candidate left off). */
+export async function fetchSavedAnswers(sessionId: string): Promise<Record<string, string>> {
+  try {
+    const { answers } = await apiGet<{ answers: Record<string, string> }>(`/api/exam/sessions/${encodeURIComponent(sessionId)}/answers`);
+    return answers ?? {};
+  } catch {
+    return {};
+  }
 }

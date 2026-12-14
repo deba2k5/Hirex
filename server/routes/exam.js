@@ -13,10 +13,14 @@ import { cached, questionsById } from '../lib/cache.js';
 import { questionDtos } from '../lib/questionDto.js';
 import { INTERVIEW_SECONDS, STAGES, gradeAndAsk, nextStage, openingQuestion, stageIndex } from '../lib/interview.js';
 import { log } from '../lib/logger.js';
+import { extractDocumentText } from '../lib/documentText.js';
+import { finalizeScheduledSession } from '../lib/scheduler.js';
 
 const router = express.Router();
 
-const ROUND_ORDER = ['english', 'aptitude', 'ai_technical', 'coding1', 'coding2', 'technical_interview', 'technical', 'personal', 'hr'];
+const ROUND_ORDER = ['english', 'aptitude', 'ai_technical', 'coding1', 'coding2', 'technical_interview', 'technical', 'personal', 'hr', 'scheduled'];
+const isScheduled = (session) => session?.section === 'scheduled';
+const DONE_STATUSES = ['submitted', 'auto_submitted'];
 const MAX_FACE_GATE_ATTEMPTS = 3;
 const ACTIVE_STATUSES = ['pending_manual_review', 'in_progress'];
 const GATE_PENDING_STATUSES = ['face_gate_pending', 'pending_manual_review'];
@@ -64,6 +68,12 @@ function toSessionDto(s) {
     personalPct: s.personalPct ?? null,
     hrPct: s.hrPct ?? null,
     overallPct: s.overallPct ?? null,
+    section: s.section ?? null,
+    // scheduled exams: everyone shares the exam's end time; the browser corrects its clock with serverNow
+    examTitle: s.examTitle ?? null,
+    scheduledExamId: s.scheduledExamId ? String(s.scheduledExamId) : null,
+    deadlineAt: s.deadlineAt ?? null,
+    serverNow: new Date(),
   };
 }
 
@@ -114,7 +124,8 @@ router.get('/sessions/:id/report', requireAuth, loadOwnedSession, asyncHandler(a
   // generated interview questions replace the generic ones for that session
   const hasOwn = questions.some((q) => q.sessionId);
   const reportQuestions = hasOwn ? questions.filter((q) => q.sessionId || q.round !== 'technical_interview') : questions;
-  const ended = ['submitted', 'auto_submitted'].includes(session.status) || req.role === 'recruiter';
+  const windowOver = !isScheduled(session) || !session.deadlineAt || Date.now() > new Date(session.deadlineAt).getTime() + 60_000;
+  const ended = (['submitted', 'auto_submitted'].includes(session.status) && windowOver) || req.role === 'recruiter';
   const summary = new Map();
   const questionReport = reportQuestions.map((question) => {
     const response = responseByQuestion.get(String(question._id));
@@ -142,6 +153,7 @@ router.get('/sessions/:id/report', requireAuth, loadOwnedSession, asyncHandler(a
       result: !response?.answer?.trim() ? 'unanswered' : response?.score >= (question.points ?? 0) && (question.points ?? 0) > 0 ? 'correct' : 'review',
       score: response?.score ?? 0,
       maxScore: question.points ?? 0,
+      ...(response?.aiFeedback && ended ? { aiFeedback: response.aiFeedback } : {}),
       ...(voiceByQuestion.has(String(question._id))
         ? (() => {
             const v = voiceByQuestion.get(String(question._id));
@@ -159,6 +171,8 @@ router.get('/sessions/:id/report', requireAuth, loadOwnedSession, asyncHandler(a
       sessionId: String(session._id),
       status: session.status,
       section: session.section ?? null,
+      examTitle: session.examTitle ?? null,
+      answersHidden: !ended,
       startedAt: session.startedAt ?? null,
       endedAt: session.endedAt ?? null,
       durationSeconds: startedAt ? Math.max(0, Math.round((endedAt.getTime() - startedAt.getTime()) / 1000)) : null,
@@ -168,8 +182,9 @@ router.get('/sessions/:id/report', requireAuth, loadOwnedSession, asyncHandler(a
       score: totalScore,
       maxScore,
       percentage: maxScore ? Math.round((totalScore / maxScore) * 100) : 0,
-      topicSummary: [...summary.values()],
-      questions: questionReport,
+      // scheduled exam still running for others: no per-question breakdown yet (it would reveal the key)
+      topicSummary: isScheduled(session) && !ended ? [] : [...summary.values()],
+      questions: isScheduled(session) && !ended ? [] : questionReport,
       violations,
       cv: cv
         ? { fileName: cv.fileName ?? null, profile: cv.profile ?? null, skills: cv.profile?.skills?.length ? cv.profile.skills : cv.keywords ?? [], aiGenerated: Boolean(cv.aiGenerated) }
@@ -188,6 +203,7 @@ router.get('/reports', requireAuth, asyncHandler(async (req, res) => {
     reports: sessions.map((session) => ({
       sessionId: String(session._id),
       section: session.section ?? session.currentRound ?? null,
+      examTitle: session.examTitle ?? null,
       status: session.status,
       startedAt: session.startedAt ?? null,
       endedAt: session.endedAt ?? null,
@@ -276,12 +292,21 @@ router.get('/sessions/:id/questions', requireAuth, loadOwnedSession, asyncHandle
   const round = String(req.query.round ?? req.session.currentRound ?? '');
   if (!ROUND_ORDER.includes(round)) return res.status(400).json({ error: 'invalid_input' });
   if (round === 'technical_interview') return res.json({ questions: [] });
+  // a scheduled exam's paper is only served to that exam's own sessions, and a scheduled session only to its paper
+  if ((round === 'scheduled') !== isScheduled(req.session)) return res.status(400).json({ error: 'invalid_input' });
+  if (round === 'scheduled' && !Array.isArray(req.session.questionIds)) return res.status(409).json({ error: 'invalid_session' });
   const key = `${req.session._id}:${round}`;
   const ready = Array.isArray(req.session.questionIds) && req.session.questionRound === round;
   const dtos = ready
     ? await cached('sessionQuestions', key, 10 * 60_000, async () => questionDtos(req.db, await sessionQuestions(req.db, req.session, round)))
     : await questionDtos(req.db, await sessionQuestions(req.db, req.session, round));
   res.json({ questions: dtos });
+}));
+
+// The candidate's own saved answers, so a rejoined scheduled exam picks up where it left off.
+router.get('/sessions/:id/answers', requireAuth, loadOwnedSession, asyncHandler(async (req, res) => {
+  const rows = await req.db.collection('examResponses').find({ sessionId: req.session._id }).project({ questionId: 1, answer: 1 }).toArray();
+  res.json({ answers: Object.fromEntries(rows.map((r) => [String(r.questionId), r.answer ?? ''])) });
 }));
 
 // "Exit exam": the attempt is closed, so the next start is a brand-new session (fresh questions and AI credits).
@@ -349,6 +374,13 @@ router.post('/sessions/:id/responses', requireAuth, loadOwnedSession, asyncHandl
   if (!Array.isArray(responses)) return res.status(400).json({ error: 'invalid_input' });
   if (responses.length === 0) return res.json({ ok: true });
   if (responses.length > 200) return res.status(413).json({ error: 'too_many_responses' });
+  const scheduled = isScheduled(req.session);
+  if (scheduled) {
+    if (DONE_STATUSES.includes(req.session.status) || req.session.finalizing) return res.status(409).json({ error: 'already_submitted' });
+    // answers after the bell (plus a short grace for the final save in flight) are not accepted
+    if (req.session.deadlineAt && Date.now() > new Date(req.session.deadlineAt).getTime() + 90_000) return res.status(409).json({ error: 'time_up' });
+  }
+  const paperIds = scheduled ? new Set((req.session.questionIds ?? []).map(String)) : null;
 
   const ids = [];
   for (const r of responses) {
@@ -368,6 +400,7 @@ router.post('/sessions/:id/responses', requireAuth, loadOwnedSession, asyncHandl
     // a question must belong to this candidate's company, or to this very session (generated interview questions)
     const ownsIt = String(q.companyId) === String(req.session.companyId) && (!q.sessionId || String(q.sessionId) === String(req.session._id));
     if (!ownsIt) continue;
+    if (scheduled ? !paperIds.has(String(q._id)) : q.round === 'scheduled') continue;
     const answer = String(r.answer ?? '').slice(0, 60000);
     docs.push({
       sessionId: req.session._id,
@@ -388,32 +421,8 @@ router.post('/sessions/:id/responses', requireAuth, loadOwnedSession, asyncHandl
   res.json({ ok: true });
 }));
 
-const DOCX_TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-
 /** Text of an uploaded CV: PDF, DOCX or plain text. */
-async function extractCvText({ fileName, text, fileBase64, contentType }) {
-  if (!fileBase64) return typeof text === 'string' ? text : '';
-  if (typeof fileBase64 !== 'string' || fileBase64.length > 12_000_000) throw Object.assign(new Error('The CV file is too large.'), { status: 400 });
-  const lower = fileName.toLowerCase();
-  const buf = Buffer.from(fileBase64, 'base64');
-  if (contentType === 'application/pdf' || lower.endsWith('.pdf')) {
-    const { PDFParse } = await import('pdf-parse');
-    const parser = new PDFParse({ data: buf });
-    const parsed = await parser.getText();
-    await parser.destroy();
-    return parsed.text ?? '';
-  }
-  if (contentType === DOCX_TYPE || lower.endsWith('.docx')) {
-    const { docxToText } = await import('../lib/docx.js');
-    try {
-      return docxToText(buf);
-    } catch {
-      throw Object.assign(new Error('That Word file could not be read. Save it again as .docx or PDF.'), { status: 422 });
-    }
-  }
-  if (lower.endsWith('.doc')) throw Object.assign(new Error('Old .doc files are not supported. Save the CV as .docx or PDF.'), { status: 400 });
-  throw Object.assign(new Error('Upload the CV as PDF, DOCX or TXT.'), { status: 400 });
-}
+const extractCvText = (body) => extractDocumentText(body, 'CV');
 
 router.post('/sessions/:id/cv', requireAuth, loadOwnedSession, asyncHandler(async (req, res) => {
   const { fileName } = req.body ?? {};
@@ -628,6 +637,12 @@ router.post('/sessions/:id/round-score', requireAuth, loadOwnedSession, asyncHan
   if (!ROUND_ORDER.includes(round)) {
     return res.status(400).json({ error: 'invalid_input' });
   }
+  if (isScheduled(req.session) || round === 'scheduled') {
+    if (!isScheduled(req.session)) return res.status(400).json({ error: 'invalid_input' });
+    // written answers are marked by the AI here; the attempt then closes
+    const result = await finalizeScheduledSession(req.db, req.session, 'submitted');
+    return res.json({ ok: true, ...(result ?? {}) });
+  }
 
   // The score is recomputed here from the saved responses; the browser's own numbers are ignored.
   const own = await req.db.collection('questionBank').find({ companyId: req.session.companyId, round, sessionId: req.session._id }).project({ _id: 1, points: 1 }).toArray();
@@ -677,6 +692,10 @@ router.post('/sessions/:id/round-score', requireAuth, loadOwnedSession, asyncHan
 
 router.post('/sessions/:id/auto-submit', requireAuth, loadOwnedSession, asyncHandler(async (req, res) => {
   const s = req.session;
+  if (isScheduled(s)) {
+    await finalizeScheduledSession(req.db, s, 'auto_submitted');
+    return res.json({ ok: true });
+  }
   const overallPct = Math.round(((s.englishPct ?? 0) + (s.aptitudePct ?? 0) + (s.technicalPct ?? 0) + (s.personalPct ?? 0) + (s.hrPct ?? 0)) / 5);
   await req.db.collection('examSessions').updateOne(
     { _id: s._id },

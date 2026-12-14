@@ -61,6 +61,7 @@ router.get('/overview', requireAuth, requireRole('recruiter'), asyncHandler(asyn
       coding2Pct: 1,
       technical_interviewPct: 1,
       integrityScore: 1,
+      examTitle: 1,
     }).sort({ createdAt: -1 }).toArray(),
     db.collection('violations').find({}).project({ sessionId: 1 }).toArray(),
   ]);
@@ -77,6 +78,7 @@ router.get('/overview', requireAuth, requireRole('recruiter'), asyncHandler(asyn
     list.push({
       id: String(session._id),
       section: session.section ?? 'assessment',
+      title: session.examTitle ?? null,
       status: session.status,
       startedAt: session.startedAt ?? session.createdAt ?? null,
       endedAt: session.endedAt ?? null,

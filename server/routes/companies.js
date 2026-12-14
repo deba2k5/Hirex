@@ -58,6 +58,8 @@ router.get('/companies/:id', asyncHandler(async (req, res) => {
   });
 }));
 
+const PUBLIC_ROUNDS = new Set(['english', 'aptitude', 'ai_technical', 'coding1', 'coding2', 'technical_interview', 'technical', 'personal', 'hr']);
+
 router.get('/question-bank', asyncHandler(async (req, res) => {
   const { companyId, round } = req.query;
   if (!companyId || !round) return res.status(400).json({ error: 'invalid_input', detail: 'companyId and round are required' });
@@ -69,8 +71,11 @@ router.get('/question-bank', asyncHandler(async (req, res) => {
     return res.status(400).json({ error: 'invalid_input', detail: 'companyId is not a valid id' });
   }
 
+  // only the public practice rounds: never scheduled-exam papers, and never a query operator smuggled in as `round`
+  if (!PUBLIC_ROUNDS.has(String(round))) return res.status(400).json({ error: 'invalid_input', detail: 'unknown round' });
+
   const db = await getDb();
-  const questions = await db.collection('questionBank').find({ companyId: companyObjectId, round, sessionId: { $exists: false } }).toArray();
+  const questions = await db.collection('questionBank').find({ companyId: companyObjectId, round: String(round), sessionId: { $exists: false }, paperId: { $exists: false } }).toArray();
   res.json({ questions: await questionDtos(db, questions) });
 }));
 

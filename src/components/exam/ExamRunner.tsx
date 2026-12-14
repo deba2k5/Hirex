@@ -6,7 +6,7 @@ import { AlertTriangle } from 'lucide-react';
 import { apiGet, apiPost } from '@/lib/api';
 import { loadFaceLandmarker, detectFrame } from '@/lib/faceMesh';
 import { createStrikeTracker, createViolationPolicy, type ConfirmedViolation } from '@/utils/proctorEngine';
-import { abandonSession, fetchSessionQuestions, submitRoundResponses, recordRoundScore, scoreAnswer, type QuestionBankRow, type RoundName } from '@/lib/examRounds';
+import { abandonSession, fetchSavedAnswers, fetchSessionQuestions, submitRoundResponses, recordRoundScore, scoreAnswer, type QuestionBankRow, type RoundName } from '@/lib/examRounds';
 import RoundView from './RoundView';
 import EnglishCommunicationView from './EnglishCommunicationView';
 import CodingRoundView from './CodingRoundView';
@@ -26,6 +26,10 @@ interface SessionInfo {
   englishPct?: number | null;
   aptitudePct?: number | null;
   aiTechnicalPct?: number | null;
+  section?: string | null;
+  examTitle?: string | null;
+  deadlineAt?: string | null;
+  serverNow?: string;
 }
 
 interface CompanyDurations {
@@ -81,6 +85,7 @@ const ROUND_TITLES: Record<RoundName, string> = {
   technical: 'Technical Round',
   personal: 'Personal Round',
   hr: 'HR Round',
+  scheduled: 'Scheduled exam',
 };
 
 function captureBase64Jpeg(video: HTMLVideoElement, canvas: HTMLCanvasElement): string | null {
@@ -108,6 +113,9 @@ const ExamRunner = ({ sessionId, onExamComplete }: ExamRunnerProps) => {
   const [ended, setEnded] = useState<'submitted' | 'auto_submitted' | null>(null);
   const [liveViolations, setLiveViolations] = useState<ConfirmedViolation[]>([]);
   const [secureExamStarted, setSecureExamStarted] = useState(false);
+  const [savedAnswers, setSavedAnswers] = useState<Record<string, string>>({});
+  const [submitting, setSubmitting] = useState(false);
+  const clockSkew = useRef(0); // server time minus browser time
   const screenStreamRef = useRef<MediaStream | null>(null);
 
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -183,8 +191,10 @@ const ExamRunner = ({ sessionId, onExamComplete }: ExamRunnerProps) => {
 
     (async () => {
       try {
+        const t0 = Date.now();
         const { session: sessionRow } = await apiGet<{ session: SessionInfo }>(`/api/exam/sessions/${sessionId}`);
         if (cancelled || !sessionRow) return;
+        if (sessionRow.serverNow) clockSkew.current = new Date(sessionRow.serverNow).getTime() - (t0 + Date.now()) / 2;
         setSession(sessionRow);
 
         const { company } = await apiGet<{ company: CompanyDurations }>(`/api/companies/${sessionRow.companyId}`);
@@ -266,10 +276,14 @@ const ExamRunner = ({ sessionId, onExamComplete }: ExamRunnerProps) => {
     }
     let cancelled = false;
     setQuestionsReady(false);
-    fetchSessionQuestions(sessionId, session.currentRound)
-      .then((rows) => {
+    Promise.all([
+      fetchSessionQuestions(sessionId, session.currentRound),
+      session.currentRound === 'scheduled' ? fetchSavedAnswers(sessionId) : Promise.resolve({}),
+    ])
+      .then(([rows, saved]) => {
         if (cancelled) return;
         setQuestions(rows);
+        setSavedAnswers(saved);
         setQuestionsReady(true);
       })
       .catch((err) => !cancelled && setInitError(err instanceof Error ? err.message : 'Unable to load the questions for this section.'));
@@ -286,7 +300,14 @@ const ExamRunner = ({ sessionId, onExamComplete }: ExamRunnerProps) => {
     onExamComplete();
   };
 
+  // scheduled exams save as the candidate types (only the answered questions)
+  const autosave = useCallback(async (answers: Record<string, string>) => {
+    const rows = Object.entries(answers).map(([questionId, answer]) => ({ questionId, round: 'scheduled' as RoundName, answer, score: 0 }));
+    await submitRoundResponses(sessionId, rows);
+  }, [sessionId]);
+
   const handleRoundSubmit = async (round: RoundName, result: { score: number; pct: number; answers: Record<string, string>; questionScores?: Record<string, number> }) => {
+    if (round === 'scheduled') setSubmitting(true);
     await submitRoundResponses(
       sessionId,
       questions.map((q) => ({
@@ -347,6 +368,18 @@ const ExamRunner = ({ sessionId, onExamComplete }: ExamRunnerProps) => {
     );
   }
 
+  if (submitting && !ended) {
+    return (
+      <div className="hirex-app-shell min-h-screen flex items-center justify-center p-6">
+        <div className="w-full max-w-md text-center">
+          <div className="mx-auto mb-6 h-12 w-12 animate-spin rounded-full border-2 border-white/10 border-t-volt" />
+          <h2 className="text-2xl text-ivory">Submitting your exam</h2>
+          <p className="mt-3 text-sm leading-6 text-white/60">Multiple-choice answers are marked instantly; written answers are being marked by the AI. This can take a minute.</p>
+        </div>
+      </div>
+    );
+  }
+
   if (loading || !session?.currentRound || !durations || !questionsReady) {
     const preparing = !loading && Boolean(session?.currentRound) && !questionsReady;
     return (
@@ -368,7 +401,9 @@ const ExamRunner = ({ sessionId, onExamComplete }: ExamRunnerProps) => {
   }
 
   const durationMin =
-    session.currentRound === 'english'
+    session.currentRound === 'scheduled'
+      ? Math.max(0.05, ((session.deadlineAt ? new Date(session.deadlineAt).getTime() : Date.now()) - (Date.now() + clockSkew.current)) / 60_000)
+      : session.currentRound === 'english'
       ? durations.englishDurationMin
       : session.currentRound === 'aptitude'
       ? durations.aptitudeDurationMin
@@ -410,7 +445,7 @@ const ExamRunner = ({ sessionId, onExamComplete }: ExamRunnerProps) => {
         </div>
       )}
 
-      {!isInterview && <Badge className="fixed top-4 left-4 z-50 bg-white/[.06] text-white">{session.currentRound === 'english' ? 'English Communication Round' : ROUND_TITLES[session.currentRound]}</Badge>}
+      {!isInterview && <Badge className="fixed top-4 left-4 z-50 bg-white/[.06] text-white">{session.currentRound === 'english' ? 'English Communication Round' : session.currentRound === 'scheduled' ? `Scheduled exam · ${session.examTitle ?? ''}` : ROUND_TITLES[session.currentRound]}</Badge>}
 
       {session.currentRound === 'english' ? (
         <EnglishCommunicationView
@@ -442,6 +477,20 @@ const ExamRunner = ({ sessionId, onExamComplete }: ExamRunnerProps) => {
           cameraStream={streamRef.current}
           onExit={exitExam}
           onSubmit={(result) => handleRoundSubmit('technical_interview', result)}
+        />
+      ) : session.currentRound === 'scheduled' ? (
+        <RoundView
+          key="scheduled"
+          title={session.examTitle ?? ROUND_TITLES.scheduled}
+          durationMin={durationMin}
+          questions={questions}
+          initialAnswers={savedAnswers}
+          onAutosave={autosave}
+          examMode
+          onSubmit={(result) => void handleRoundSubmit('scheduled', result).catch((err) => {
+            setSubmitting(false);
+            setInitError(err instanceof Error ? err.message : 'Could not submit. Your saved answers are kept and will be marked when the exam closes.');
+          })}
         />
       ) : <RoundView
         key={session.currentRound}

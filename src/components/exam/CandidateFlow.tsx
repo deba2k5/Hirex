@@ -29,6 +29,10 @@ const CandidateFlow = ({ onBack }: CandidateFlowProps) => {
       <CompanySelect
         onBack={onBack}
         onReports={() => setStep('reports')}
+        onOpenReport={(id) => {
+          setSessionId(id);
+          setStep('report');
+        }}
         onSessionReady={(id) => {
           setSessionId(id);
           setStep('exam');

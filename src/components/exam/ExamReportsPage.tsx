@@ -13,6 +13,7 @@ interface ReportSummary {
   endedAt: string | null;
   score: number | null;
   percentage: number | null;
+  examTitle?: string | null;
 }
 
 const SECTION_TITLES: Record<string, string> = {
@@ -25,6 +26,7 @@ const SECTION_TITLES: Record<string, string> = {
   technical: 'Technical',
   personal: 'Personal',
   hr: 'HR',
+  scheduled: 'Scheduled exam',
 };
 
 interface ExamReportsPageProps {
@@ -68,7 +70,7 @@ const ExamReportsPage = ({ onSelectReport, onBack, onLogout }: ExamReportsPagePr
                 <div className="flex items-start gap-3">
                   <BarChart3 className="w-7 h-7 text-champagne mt-1" />
                   <div>
-                    <CardTitle className="text-white">{SECTION_TITLES[report.section ?? ''] ?? 'Assessment'}</CardTitle>
+                    <CardTitle className="text-white">{report.section === 'scheduled' && report.examTitle ? report.examTitle : SECTION_TITLES[report.section ?? ''] ?? 'Assessment'}</CardTitle>
                     <CardDescription className="text-white/55">
                       {report.endedAt ? `Completed ${new Date(report.endedAt).toLocaleString()}` : 'Completed exam'}
                     </CardDescription>

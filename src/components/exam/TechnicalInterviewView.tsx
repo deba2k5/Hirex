@@ -64,6 +64,31 @@ const PLAN_PREVIEW = [
 ] as const;
 
 const fmt = (s: number) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.max(0, s) % 60).padStart(2, '0')}`;
+/** Ava in a framed portrait card that always fits the screen, with a ring that reacts to her voice. */
+function AvaPortrait({ energy, mode, size = 'stage', children }: { energy: React.ComponentProps<typeof AvaAvatar>['energy']; mode: React.ComponentProps<typeof AvaAvatar>['mode']; size?: 'stage' | 'setup'; children?: React.ReactNode }) {
+  const ring = mode === 'speaking' ? 'ring-volt/70 shadow-[0_0_60px_-8px_rgba(200,255,46,.45)]' : mode === 'listening' ? 'ring-signal-blue/60 shadow-[0_0_50px_-10px_rgba(80,160,255,.4)]' : mode === 'thinking' ? 'ring-white/25' : 'ring-white/10';
+  return (
+    <div className={`relative mx-auto aspect-[4/5] shrink-0 ${size === 'stage' ? 'h-[clamp(200px,42vh,400px)]' : 'w-full max-w-[300px]'}`}>
+      {mode === 'speaking' && <span className="pointer-events-none absolute -inset-3 animate-pulse rounded-[2rem] bg-volt/[.06] blur-xl" />}
+      <div className={`relative h-full w-full overflow-hidden rounded-[1.6rem] bg-ink-900 ring-2 transition-all duration-500 ${ring}`}>
+        <AvaAvatar energy={energy} mode={mode} className="absolute inset-0 h-full w-full" />
+        <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 bg-gradient-to-t from-black/85 via-black/40 to-transparent px-4 pb-3 pt-10">
+          <div>
+            <p className="text-[.95rem] font-semibold leading-none text-ivory">Ava</p>
+            <p className="sx-mono mt-1 text-[.55rem] uppercase tracking-[.16em] text-white/55">Hirex AI interviewer</p>
+          </div>
+          <span className="flex h-4 items-end gap-[3px]" aria-hidden>
+            {[0, 1, 2, 3].map((i) => (
+              <span key={i} className={`w-[3px] rounded-full ${mode === 'speaking' ? 'animate-pulse bg-volt' : 'bg-white/25'}`} style={{ height: mode === 'speaking' ? `${[60, 100, 75, 45][i]}%` : '30%', animationDelay: `${i * 120}ms` }} />
+            ))}
+          </span>
+        </div>
+      </div>
+      {children}
+    </div>
+  );
+}
+
 const errText = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
 
 function Waveform({ level, active, bars = 28 }: { level: number; active: boolean; bars?: number }) {
@@ -130,21 +155,30 @@ const TechnicalInterviewView = ({ sessionId, onQuestionsUpdate, onSubmit, camera
   /* ------------------------------------------------------------ CV + mic check */
   const uploadCv = async (file: File) => {
     setCvError('');
-    if (file.size > 4 * 1024 * 1024) return setCvError('That file is larger than 4 MB. Upload a smaller PDF or DOCX.');
+    // the request body is base64 (+33%) and Vercel caps bodies at 4.5 MB, so 3 MB is the real ceiling
+    if (file.size > 3 * 1024 * 1024) return setCvError('That file is larger than 3 MB. Export a smaller PDF (most CVs are under 500 KB) or upload DOCX.');
+    if (file.size === 0) return setCvError('That file is empty. Choose your CV again.');
     const name = file.name.toLowerCase();
-    if (name.endsWith('.doc')) return setCvError('Old .doc files are not supported — save the CV as .docx or PDF.');
+    if (name.endsWith('.doc')) return setCvError('Old .doc files are not supported. Save the CV as .docx or PDF.');
     setParsing(true);
     try {
-      const isBinary = name.endsWith('.pdf') || name.endsWith('.docx');
-      const body = isBinary
-        ? { fileName: file.name, fileBase64: toBase64(await file.arrayBuffer()), contentType: name.endsWith('.pdf') ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }
+      const buf = await file.arrayBuffer();
+      const head = new TextDecoder('latin1').decode(new Uint8Array(buf, 0, Math.min(5, buf.byteLength)));
+      const isPdf = head === '%PDF-' || file.type === 'application/pdf' || name.endsWith('.pdf');
+      const isDocx = !isPdf && (name.endsWith('.docx') || file.type.includes('wordprocessingml'));
+      if (!isPdf && !isDocx && !/\.(txt|md)$/.test(name) && !file.type.startsWith('text/')) {
+        setParsing(false);
+        return setCvError('Upload the CV as PDF, DOCX or TXT.');
+      }
+      const body = isPdf || isDocx
+        ? { fileName: isPdf && !name.endsWith('.pdf') ? `${file.name}.pdf` : file.name, fileBase64: toBase64(buf), contentType: isPdf ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }
         : { fileName: file.name, text: await file.text() };
       const r = await apiPost<{ keywords: string[]; profile: CvProfile | null; aiGenerated: boolean }>(`/api/exam/sessions/${sessionId}/cv`, body);
       setCvName(file.name);
       setProfile(r.profile ?? { skills: r.keywords });
       setAiParsed(r.aiGenerated);
     } catch (e) {
-      setCvError(errText(e, 'Unable to read the CV.'));
+      setCvError(errText(e, 'Unable to read the CV. Try again, or upload it as DOCX.'));
     } finally {
       setParsing(false);
     }
@@ -328,12 +362,17 @@ const TechnicalInterviewView = ({ sessionId, onQuestionsUpdate, onSubmit, camera
       <div className="hirex-app-shell min-h-screen px-5 py-10 sm:px-8">
         <div className="mx-auto grid max-w-6xl items-start gap-8 lg:grid-cols-[minmax(0,.85fr)_minmax(0,1.15fr)]">
           {/* Ava */}
-          <div className="relative overflow-hidden rounded-[1.8rem] border border-white/10 bg-ink-900 lg:sticky lg:top-10">
-            <AvaAvatar energy={voice.energy} mode={voice.speaking ? 'speaking' : 'idle'} className="block aspect-[4/5] w-full" />
-            <div className="absolute inset-x-0 bottom-0 p-6">
+          <div className="relative overflow-hidden rounded-[1.8rem] border border-white/10 bg-gradient-to-b from-ink-900 to-ink-950 p-6 lg:sticky lg:top-10">
+            <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_0%,rgba(200,255,46,.08),transparent_60%)]" />
+            <div className="relative mb-5 flex items-center justify-between">
+              <span className="text-lg font-bold tracking-[-0.03em] text-ivory">Hire<span className="text-volt">x</span></span>
+              <span className="sx-mono rounded-full border border-white/10 px-2.5 py-1 text-[.55rem] uppercase tracking-[.16em] text-white/50">Voice interview</span>
+            </div>
+            <AvaPortrait energy={voice.energy} mode={voice.speaking ? 'speaking' : 'idle'} size="setup" />
+            <div className="relative mt-6 text-center">
               <p className="sx-eyebrow text-volt">Your interviewer</p>
               <p className="mt-2 text-3xl font-semibold tracking-[-0.04em] text-ivory">Meet <em>Ava.</em></p>
-              <p className="mt-2 max-w-sm text-sm leading-6 text-white/60">She reads your CV, asks one question at a time out loud, listens to your spoken answers and follows up on what you say.</p>
+              <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-white/60">She reads your CV, asks one question at a time out loud, listens to your spoken answers and follows up on what you say.</p>
               <button
                 onClick={() => (voice.speaking ? stopSpeaking() : speak(`Hi${profile?.name ? ` ${profile.name.split(' ')[0]}` : ''}, I'm Ava. When you're ready, we'll start with a quick introduction, then go through your projects, a coding problem and some core computer science questions.`))}
                 className="lx-btn-glass mt-4 inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs"
@@ -361,9 +400,9 @@ const TechnicalInterviewView = ({ sessionId, onQuestionsUpdate, onSubmit, camera
                 </span>
                 <span>
                   <span className="block text-sm font-medium text-ivory">{parsing ? 'Reading your CV…' : cvName ? `${cvName} · upload a different file` : 'Upload your CV'}</span>
-                  <span className="block text-xs text-white/45">PDF, DOCX or TXT · up to 4 MB</span>
+                  <span className="block text-xs text-white/45">PDF, DOCX or TXT · up to 3 MB</span>
                 </span>
-                <input type="file" className="sr-only" disabled={parsing} accept=".pdf,.docx,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain" onChange={(e) => e.target.files?.[0] && uploadCv(e.target.files[0])} />
+                <input type="file" className="sr-only" disabled={parsing} accept=".pdf,.docx,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void uploadCv(f); }} />
               </label>
               {cvError && <p role="alert" className="mt-3 text-sm text-signal-red">{cvError}</p>}
               {profile && !parsing && (
@@ -480,6 +519,8 @@ const TechnicalInterviewView = ({ sessionId, onQuestionsUpdate, onSubmit, camera
       {/* top bar */}
       <header className="flex shrink-0 items-center gap-4 border-b border-white/[.07] px-5 py-3 sm:px-7">
         <div className="flex items-center gap-2.5">
+          <span className="text-base font-bold tracking-[-0.03em] text-ivory">Hire<span className="text-volt">x</span></span>
+          <span className="h-4 w-px bg-white/15" />
           {statusDot}
           <span className="sx-mono text-[.68rem] uppercase tracking-[.16em] text-white/60">Technical interview</span>
         </div>
@@ -529,9 +570,10 @@ const TechnicalInterviewView = ({ sessionId, onQuestionsUpdate, onSubmit, camera
             </>
           ) : (
             <>
-              <div className="relative min-h-0 flex-1 overflow-hidden rounded-[1.8rem] border border-white/10 bg-ink-950">
-                <AvaAvatar energy={voice.energy} mode={avatarMode} className="absolute inset-0 h-full w-full" />
-                <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_55%,rgba(7,7,8,.55))]" />
+              <div className="relative flex min-h-0 flex-1 flex-col items-center justify-center gap-5 overflow-hidden rounded-[1.8rem] border border-white/10 bg-ink-950 px-5 pb-6 pt-16">
+                <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_35%,rgba(200,255,46,.07),transparent_60%)]" />
+                <div className="pointer-events-none absolute inset-0 opacity-[.35] [background-image:linear-gradient(rgba(255,255,255,.035)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.035)_1px,transparent_1px)] [background-size:44px_44px] [mask-image:radial-gradient(ellipse_at_center,#000_30%,transparent_75%)]" />
+                <AvaPortrait energy={voice.energy} mode={avatarMode} />
                 <div className="absolute left-4 top-4 flex items-center gap-2 rounded-full border border-white/10 bg-black/55 px-3 py-1.5 backdrop-blur">
                   {statusDot}
                   <span className="text-xs text-ivory">Ava</span>
@@ -542,15 +584,15 @@ const TechnicalInterviewView = ({ sessionId, onQuestionsUpdate, onSubmit, camera
                     Q{questionsRef.current.findIndex((x) => x.id === q.id) + 1} · {stages[stageIdx]?.label ?? q.category}
                   </div>
                 )}
-                {/* captions */}
-                <div className="absolute inset-x-0 bottom-0 p-5 sm:p-8">
+                {/* captions, under Ava rather than over her face */}
+                <div className="relative w-full max-w-3xl text-center">
                   <AnimatePresence mode="wait">
                     {phase === 'processing' ? (
-                      <motion.p key="thinking" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="sx-mono flex items-center gap-2 text-xs uppercase tracking-[.16em] text-white/60">
+                      <motion.p key="thinking" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="sx-mono inline-flex items-center gap-2 text-xs uppercase tracking-[.16em] text-white/60">
                         <Loader2 className="h-3.5 w-3.5 animate-spin text-volt" />Ava is listening back to your answer…
                       </motion.p>
                     ) : (
-                      <motion.p key={caption} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="max-w-3xl text-[clamp(1.15rem,2.1vw,1.75rem)] font-medium leading-[1.35] tracking-[-0.015em]">
+                      <motion.p key={caption} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="mx-auto max-h-[22vh] max-w-3xl overflow-y-auto text-[clamp(1rem,1.7vw,1.4rem)] font-medium leading-[1.45] tracking-[-0.01em]">
                         <span className="text-ivory">{spoken}</span><span className="text-white/35">{unspoken}</span>
                       </motion.p>
                     )}

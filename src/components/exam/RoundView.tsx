@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -16,6 +16,12 @@ interface RoundViewProps {
   durationMin: number;
   questions: QuestionBankRow[];
   onSubmit: (result: { score: number; pct: number; answers: Record<string, string> }) => void;
+  /** answers already saved on the server (rejoining a scheduled exam) */
+  initialAnswers?: Record<string, string>;
+  /** called a few seconds after the candidate stops typing; resolves when saved */
+  onAutosave?: (answers: Record<string, string>) => Promise<void>;
+  /** show each question's marks and ask before submitting with unanswered questions */
+  examMode?: boolean;
 }
 
 const formatTime = (seconds: number) => {
@@ -25,14 +31,38 @@ const formatTime = (seconds: number) => {
 };
 
 /** Shared question-navigation + timer UI for Technical/Personal/HR rounds — question shape differs, structure doesn't. */
-const RoundView = ({ title, durationMin, questions, onSubmit }: RoundViewProps) => {
+const RoundView = ({ title, durationMin, questions, onSubmit, initialAnswers, onAutosave, examMode = false }: RoundViewProps) => {
   const [currentIndex, setCurrentIndex] = useState(0);
-  const [answers, setAnswers] = useState<Record<string, string>>({});
-  const [timeLeft, setTimeLeft] = useState(durationMin * 60);
+  const [answers, setAnswers] = useState<Record<string, string>>(initialAnswers ?? {});
+  const [timeLeft, setTimeLeft] = useState(Math.max(1, Math.floor(durationMin * 60)));
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const dirty = useRef(false);
+  const finished = useRef(false);
+
+  // autosave: a few seconds after the last change, so a dropped connection or closed tab loses almost nothing
+  useEffect(() => {
+    if (!onAutosave || !dirty.current) return;
+    const t = setTimeout(() => {
+      setSaveState('saving');
+      onAutosave(answers).then(() => setSaveState('saved')).catch(() => setSaveState('error'));
+    }, 2500);
+    return () => clearTimeout(t);
+  }, [answers, onAutosave]);
+  const setAnswer = (id: string, value: string) => {
+    dirty.current = true;
+    setAnswers((prev) => ({ ...prev, [id]: value }));
+  };
 
   const maxPoints = useMemo(() => questions.reduce((sum, q) => sum + q.points, 0), [questions]);
 
-  const finish = () => {
+  const finish = (auto = false) => {
+    if (finished.current) return;
+    if (!auto && examMode) {
+      const open = questions.filter((q) => !(answers[q.id] ?? '').trim()).length;
+      if (open && !window.confirm(`${open} question${open === 1 ? ' is' : 's are'} unanswered. Submit the exam anyway?`)) return;
+      if (!open && !window.confirm('Submit the exam? You cannot change your answers afterwards.')) return;
+    }
+    finished.current = true;
     let score = 0;
     for (const q of questions) score += scoreAnswer(q, answers[q.id] ?? '');
     const pct = maxPoints > 0 ? Math.round((score / maxPoints) * 100) : 0;
@@ -41,7 +71,7 @@ const RoundView = ({ title, durationMin, questions, onSubmit }: RoundViewProps) 
 
   useEffect(() => {
     if (timeLeft <= 0) {
-      finish();
+      finish(true);
       return;
     }
     const timer = setTimeout(() => setTimeLeft((t) => t - 1), 1000);
@@ -65,41 +95,49 @@ const RoundView = ({ title, durationMin, questions, onSubmit }: RoundViewProps) 
       <div className="max-w-6xl mx-auto py-8 space-y-6">
         <div className="flex items-center justify-between">
           <h1 className="text-2xl font-bold text-white">{title}</h1>
-          <Badge className="bg-white/[.06] text-white flex items-center gap-1">
-            <Clock className="w-3 h-3" /> {formatTime(timeLeft)}
-          </Badge>
+          <div className="flex items-center gap-2">
+            {onAutosave && (
+              <span className={`text-xs ${saveState === 'error' ? 'text-red-300' : 'text-white/45'}`}>
+                {saveState === 'saving' ? 'Saving…' : saveState === 'saved' ? 'All answers saved' : saveState === 'error' ? 'Not saved: check your connection' : ''}
+              </span>
+            )}
+            <Badge className={`flex items-center gap-1 ${timeLeft <= 300 ? 'bg-red-600/80 text-white' : 'bg-white/[.06] text-white'}`}>
+              <Clock className="w-3 h-3" /> {formatTime(timeLeft)}
+            </Badge>
+          </div>
         </div>
 
         <Progress value={((currentIndex + 1) / questions.length) * 100} className="h-2" />
         <p className="text-white/55 text-sm">
           Question {currentIndex + 1} of {questions.length} {question.category ? `· ${question.category}` : ''}
+          {examMode && ` · ${question.points} mark${question.points === 1 ? '' : 's'}`}
         </p>
 
         <div className="grid gap-6 lg:grid-cols-[240px_minmax(0,1fr)]">
         <QuestionNavigator questions={questions} currentIndex={currentIndex} answers={answers} onSelect={setCurrentIndex} />
         <Card className="hirex-card">
           <CardHeader>
-            <CardTitle className="text-white text-lg">{question.prompt}</CardTitle>
+            <CardTitle className="text-white text-lg whitespace-pre-wrap">{question.prompt}</CardTitle>
           </CardHeader>
           <CardContent>
             {question.qtype === 'mcq' && question.options ? (
               <RadioGroup
                 value={answers[question.id] ?? ''}
-                onValueChange={(value) => setAnswers((prev) => ({ ...prev, [question.id]: value }))}
+                onValueChange={(value) => setAnswer(question.id, value)}
               >
-                {question.options.map((option) => (
+                {question.options.map((option, k) => (
                   <div key={option} className="flex items-center space-x-2 py-1">
-                    <RadioGroupItem value={option} id={option} />
-                    <Label htmlFor={option} className="text-white/75">{option}</Label>
+                    <RadioGroupItem value={option} id={`${question.id}-${k}`} />
+                    <Label htmlFor={`${question.id}-${k}`} className="text-white/75">{option}</Label>
                   </div>
                 ))}
               </RadioGroup>
             ) : (
               <Textarea
                 value={answers[question.id] ?? ''}
-                onChange={(e) => setAnswers((prev) => ({ ...prev, [question.id]: e.target.value }))}
-                placeholder="Type your answer here..."
-                className="min-h-[160px] bg-white/[.06] border-white/15 text-white"
+                onChange={(e) => setAnswer(question.id, e.target.value)}
+                placeholder={question.subtopic === 'Short answer' ? 'Type a short answer…' : 'Type your answer here...'}
+                className={`${question.subtopic === 'Short answer' ? 'min-h-[70px]' : 'min-h-[160px]'} bg-white/[.06] border-white/15 text-white`}
               />
             )}
           </CardContent>
@@ -116,8 +154,8 @@ const RoundView = ({ title, durationMin, questions, onSubmit }: RoundViewProps) 
             <ChevronLeft className="w-4 h-4 mr-1" /> Previous
           </Button>
           {isLast ? (
-            <Button onClick={finish} className="bg-green-600 hover:bg-green-700 text-white">
-              Submit Round
+            <Button onClick={() => finish()} className="bg-green-600 hover:bg-green-700 text-white">
+              {examMode ? 'Submit exam' : 'Submit Round'}
             </Button>
           ) : (
             <Button onClick={() => setCurrentIndex((i) => i + 1)} className="lx-btn-gold">

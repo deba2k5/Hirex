@@ -5,11 +5,13 @@ import { apiGet, apiPost } from '@/lib/api';
 import { useAuthProfile } from '@/hooks/useAuthProfile';
 import AppHeader, { HeaderButton } from '@/components/shell/AppHeader';
 import { Reveal, SpotlightCard } from '@/components/landing/motion';
+import ScheduledExamsStrip from './ScheduledExamsStrip';
 
 interface CompanySelectProps {
   onSessionReady: (sessionId: string) => void;
   onBack: () => void;
   onReports: () => void;
+  onOpenReport?: (sessionId: string) => void;
 }
 
 type Section = 'english' | 'aptitude' | 'ai_technical' | 'coding1' | 'coding2' | 'technical_interview';
@@ -124,7 +126,7 @@ function Ring({ value, size = 132 }: { value: number; size?: number }) {
 }
 
 /** The candidate's home: pick a section to begin. Each section has its own questions and timer. */
-const CompanySelect = ({ onSessionReady, onBack, onReports }: CompanySelectProps) => {
+const CompanySelect = ({ onSessionReady, onBack, onReports, onOpenReport }: CompanySelectProps) => {
   const { profile } = useAuthProfile();
   const [starting, setStarting] = useState<Section | null>(null);
   const [error, setError] = useState('');
@@ -213,6 +215,8 @@ const CompanySelect = ({ onSessionReady, onBack, onReports }: CompanySelectProps
             {error}
           </div>
         )}
+
+        <ScheduledExamsStrip onSessionReady={onSessionReady} onOpenReport={onOpenReport} />
 
         {/* ------------------------------------------------ progress */}
         <Reveal delay={0.1}>
