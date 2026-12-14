@@ -10,5 +10,7 @@ export function toUserDto(userDoc) {
     role: userDoc.role,
     faceEnrolled: Boolean(userDoc.faceEnrolled),
     enrollmentStatus: userDoc.enrollmentStatus ?? 'pending',
+    orgId: userDoc.orgId ? String(userDoc.orgId) : null,
+    proUntil: userDoc.proUntil && new Date(userDoc.proUntil) > new Date() ? new Date(userDoc.proUntil).toISOString() : null,
   };
 }

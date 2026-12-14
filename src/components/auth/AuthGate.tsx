@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ArrowLeft, Building2, Eye, EyeOff, GraduationCap, IdCard, Lock, Mail, ShieldCheck, User as UserIcon, Video, FileCheck2 } from 'lucide-react';
+import { ArrowLeft, Building2, Eye, EyeOff, GraduationCap, IdCard, KeyRound, Lock, Mail, ShieldCheck, User as UserIcon, Video, FileCheck2 } from 'lucide-react';
 import { apiPost, setToken } from '@/lib/api';
 import { BrandMark } from '@/components/landing/brand';
 
@@ -32,6 +32,8 @@ const AuthGate = ({ onBack, onAuthenticated }: AuthGateProps) => {
   const [year, setYear] = useState('');
   const [department, setDepartment] = useState('');
   const [enrollmentNo, setEnrollmentNo] = useState('');
+  // optional: the code a college's placement cell shares; it puts the student in that institution
+  const [institutionCode, setInstitutionCode] = useState(() => new URLSearchParams(window.location.search).get('code') ?? '');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
@@ -54,7 +56,7 @@ const AuthGate = ({ onBack, onAuthenticated }: AuthGateProps) => {
       const path = mode === 'signup' ? '/api/auth/signup' : '/api/auth/login';
       const body =
         mode === 'signup'
-          ? { name, email, year, department, enrollmentNo, password }
+          ? { name, email, year, department, enrollmentNo, password, ...(institutionCode.trim() ? { institutionCode: institutionCode.trim() } : {}) }
           : { email, password };
       const { token } = await apiPost<{ token: string }>(path, body);
       setToken(token);
@@ -161,6 +163,9 @@ const AuthGate = ({ onBack, onAuthenticated }: AuthGateProps) => {
                   </div>
                   <Field label="Enrollment number" icon={<IdCard className="h-4 w-4" />}>
                     <input className={input} placeholder="Your enrollment number" value={enrollmentNo} onChange={(e) => setEnrollmentNo(e.target.value)} />
+                  </Field>
+                  <Field label="Institution code (optional)" icon={<KeyRound className="h-4 w-4" />}>
+                    <input className={`${input} uppercase tracking-[.12em] placeholder:normal-case placeholder:tracking-normal`} placeholder="From your placement cell" maxLength={12} autoComplete="off" value={institutionCode} onChange={(e) => setInstitutionCode(e.target.value.toUpperCase())} />
                   </Field>
                 </>
               )}

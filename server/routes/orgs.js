@@ -1,0 +1,79 @@
+// Institution settings for Enterprise recruiters: licence, seats, join code and the recruiter team.
+// The platform admin sees every institution.
+import express from 'express';
+import { getDb } from '../db.js';
+import { requireAuth, requireRole } from '../middleware/auth.js';
+import { asyncHandler } from '../lib/asyncHandler.js';
+import { createRecruiter, joinOrg, oid, orgActive, orgDto, orgUsage, recruiterScope } from '../lib/orgs.js';
+import { invalidate } from '../lib/cache.js';
+import { proStatus } from '../lib/razorpay.js';
+
+export const orgRoutes = express.Router();
+
+// a student joins their institution with the code the placement cell shares
+orgRoutes.post('/join', requireAuth, requireRole('candidate'), asyncHandler(async (req, res) => {
+  const db = await getDb();
+  const r = await joinOrg(db, req.userId, req.body?.code);
+  if (!r.ok) return res.status(r.status).json({ error: r.error, detail: r.detail });
+  const me = await db.collection('users').findOne({ _id: oid(req.userId) }, { projection: { proUntil: 1, proPlan: 1 } });
+  res.json({ ok: true, institution: r.org.name, pro: { ...proStatus(me), plan: me?.proPlan ?? null } });
+}));
+
+const rec = express.Router();
+rec.use(requireAuth, requireRole('recruiter'), recruiterScope(getDb, { allowExpired: true }));
+// an expired institution can still see its licence and renew, but not change its team
+const activeOnly = (req, res, next) => (req.org && !orgActive(req.org)
+  ? res.status(403).json({ error: 'licence_expired', detail: 'Renew your licence first.' }) : next());
+
+rec.get('/', asyncHandler(async (req, res) => {
+  const db = await getDb();
+  if (!req.orgId) {
+    const orgs = await db.collection('organizations').find({}).sort({ createdAt: -1 }).limit(300).toArray();
+    const usage = await Promise.all(orgs.map((o) => orgUsage(db, o._id)));
+    return res.json({ platform: true, orgs: orgs.map((o, i) => orgDto(o, usage[i])) });
+  }
+  const org = await db.collection('organizations').findOne({ _id: oid(req.orgId) });
+  const [usage, recruiters, payments] = await Promise.all([
+    orgUsage(db, org._id),
+    db.collection('users').find({ orgId: org._id, role: 'recruiter' }).project({ email: 1, displayName: 1, createdAt: 1 }).sort({ createdAt: 1 }).toArray(),
+    db.collection('payments').find({ orgId: org._id, status: 'paid' }).project({ planId: 1, amount: 1, paidAt: 1, paymentId: 1 }).sort({ paidAt: -1 }).limit(20).toArray(),
+  ]);
+  res.json({
+    platform: false,
+    org: orgDto(org, usage),
+    me: req.userId,
+    recruiters: recruiters.map((r) => ({ id: String(r._id), name: r.displayName ?? '', email: r.email, createdAt: r.createdAt })),
+    payments: payments.map((p) => ({ id: String(p._id), planId: p.planId, amount: p.amount, paidAt: p.paidAt, paymentId: p.paymentId })),
+  });
+}));
+
+rec.post('/recruiters', activeOnly, asyncHandler(async (req, res) => {
+  if (!req.orgId) return res.status(400).json({ error: 'invalid_input', detail: 'Only an institution can add recruiters.' });
+  const db = await getDb();
+  const r = await createRecruiter(db, req.org, req.body ?? {});
+  if (!r.ok) return res.status(r.status).json({ error: r.error, detail: r.detail });
+  res.status(201).json({ id: String(r.user._id), name: r.user.displayName, email: r.user.email });
+}));
+
+rec.delete('/recruiters/:id', asyncHandler(async (req, res) => {
+  if (!req.orgId) return res.status(400).json({ error: 'invalid_input' });
+  const id = oid(req.params.id);
+  if (!id) return res.status(400).json({ error: 'invalid_id' });
+  if (String(id) === req.userId) return res.status(400).json({ error: 'invalid_input', detail: 'You cannot remove your own login.' });
+  const db = await getDb();
+  const r = await db.collection('users').deleteOne({ _id: id, role: 'recruiter', orgId: oid(req.orgId) });
+  if (!r.deletedCount) return res.status(404).json({ error: 'not_found' });
+  res.json({ ok: true });
+}));
+
+rec.post('/join-code', activeOnly, asyncHandler(async (req, res) => {
+  if (!req.orgId) return res.status(400).json({ error: 'invalid_input' });
+  const db = await getDb();
+  const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const code = Array.from({ length: 8 }, () => abc[Math.floor(Math.random() * abc.length)]).join('');
+  await db.collection('organizations').updateOne({ _id: oid(req.orgId) }, { $set: { joinCode: code, updatedAt: new Date() } });
+  invalidate('org', req.orgId);
+  res.json({ joinCode: code });
+}));
+
+orgRoutes.use('/', rec);

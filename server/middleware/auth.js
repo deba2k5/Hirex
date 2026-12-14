@@ -9,6 +9,7 @@ export function requireAuth(req, res, next) {
     const payload = jwt.verify(token, process.env.JWT_SECRET);
     req.userId = payload.sub;
     req.role = payload.role;
+    req.orgId = payload.org ?? null; // an institution's recruiter (Enterprise licence)
     next();
   } catch {
     return res.status(401).json({ error: 'unauthorized' });

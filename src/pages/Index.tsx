@@ -4,6 +4,7 @@ import AuthGate from '@/components/auth/AuthGate';
 import CandidateFlow from '@/components/exam/CandidateFlow';
 import Landing from '@/components/landing/Landing';
 import AdminLogin from '@/components/landing/AdminLogin';
+import EnterpriseDialog from '@/components/billing/EnterpriseDialog';
 import { useAuthProfile } from '@/hooks/useAuthProfile';
 import { apiPost, clearToken, getToken, setToken } from '@/lib/api';
 
@@ -15,6 +16,8 @@ const Index = () => {
   const [adminCredentials, setAdminCredentials] = useState({ id: '', password: '' });
   const [loginError, setLoginError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [showEnterprise, setShowEnterprise] = useState(false);
+  const [enterpriseToken, setEnterpriseToken] = useState<string | null>(null);
 
   // Candidate identity/session lives in a JWT (localStorage) + the Express API's /auth/me.
   const { profile: candidateProfile, loading: authLoading, refreshProfile } = useAuthProfile();
@@ -52,6 +55,18 @@ const Index = () => {
   const handleAdminLogout = () => {
     setUserType(null);
     clearToken();
+    void refreshProfile();
+  };
+
+  // a new institution is signed straight in once its licence is paid
+  const closeEnterprise = () => {
+    setShowEnterprise(false);
+    if (enterpriseToken) {
+      setToken(enterpriseToken);
+      setEnterpriseToken(null);
+      setShowAdminLogin(false);
+      setUserType('recruiter');
+    }
   };
 
   // Candidate access is authenticated with the account credentials. Facial verification
@@ -68,6 +83,10 @@ const Index = () => {
         </div>
       );
     }
+    // an institution recruiter's session survives a reload
+    if (candidateProfile?.role === 'recruiter') {
+      return <RecruiterPortal onBack={handleAdminLogout} />;
+    }
     if (candidateProfile) {
       return <CandidateFlow onBack={handleCandidateLogout} />;
     }
@@ -81,6 +100,7 @@ const Index = () => {
 
   if (showAdminLogin) {
     return (
+      <>
       <AdminLogin
         credentials={adminCredentials}
         onChange={setAdminCredentials}
@@ -88,7 +108,10 @@ const Index = () => {
         loading={isLoading}
         onSubmit={handleAdminLogin}
         onCancel={() => setShowAdminLogin(false)}
+        onEnterprise={() => setShowEnterprise(true)}
       />
+      <EnterpriseDialog open={showEnterprise} onClose={closeEnterprise} onDone={(r) => setEnterpriseToken(r.token)} />
+      </>
     );
   }
 

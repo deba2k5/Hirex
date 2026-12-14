@@ -4,8 +4,11 @@ import { getDb, getRecordingBucket, getSnapshotBucket } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
 import { instanceSnapshot } from '../lib/metrics.js';
+import { platformOnly, recruiterScope, studentScope } from '../lib/orgs.js';
 
 const router = express.Router();
+// every console route: a recruiter, and for an institution's recruiter an active licence
+router.use(requireAuth, requireRole('recruiter'), recruiterScope(getDb));
 
 function parseObjectId(value) {
   return ObjectId.isValid(value) ? new ObjectId(value) : null;
@@ -39,14 +42,18 @@ async function deleteSessionData(db, session) {
   return responses.deletedCount;
 }
 
-router.get('/overview', requireAuth, requireRole('recruiter'), asyncHandler(async (_req, res) => {
+router.get('/overview', asyncHandler(async (req, res) => {
   const db = await getDb();
-  const [users, sessions, violations] = await Promise.all([
-    db.collection('users').find({ role: 'candidate' }).project({
+  // an institution's recruiter sees only that institution's students and their sessions
+  const scope = studentScope(req);
+  const scopedIds = req.orgId ? (await db.collection('users').find({ role: 'candidate', ...scope }).project({ _id: 1 }).toArray()).map((u) => u._id) : null;
+  const sessionFilter = scopedIds ? { userId: { $in: scopedIds } } : {};
+  const [users, sessions] = await Promise.all([
+    db.collection('users').find({ role: 'candidate', ...scope }).project({
       passwordHash: 0,
       faceEmbedding: 0,
     }).sort({ createdAt: -1 }).toArray(),
-    db.collection('examSessions').find({}).project({
+    db.collection('examSessions').find(sessionFilter).project({
       userId: 1,
       section: 1,
       status: 1,
@@ -63,8 +70,8 @@ router.get('/overview', requireAuth, requireRole('recruiter'), asyncHandler(asyn
       integrityScore: 1,
       examTitle: 1,
     }).sort({ createdAt: -1 }).toArray(),
-    db.collection('violations').find({}).project({ sessionId: 1 }).toArray(),
   ]);
+  const violations = await db.collection('violations').find(scopedIds ? { sessionId: { $in: sessions.map((x) => x._id) } } : {}).project({ sessionId: 1 }).toArray();
 
   const violationsBySession = new Map();
   for (const violation of violations) {
@@ -140,28 +147,29 @@ router.get('/overview', requireAuth, requireRole('recruiter'), asyncHandler(asyn
   });
 }));
 
-router.delete('/candidates/:id', requireAuth, requireRole('recruiter'), asyncHandler(async (req, res) => {
+router.delete('/candidates/:id', asyncHandler(async (req, res) => {
   const userId = parseObjectId(req.params.id);
   if (!userId) return res.status(400).json({ error: 'invalid_candidate' });
   const db = await getDb();
-  const candidate = await db.collection('users').findOne({ _id: userId, role: 'candidate' });
+  const candidate = await db.collection('users').findOne({ _id: userId, role: 'candidate', ...studentScope(req) });
   if (!candidate) return res.status(404).json({ error: 'candidate_not_found' });
   const sessions = await db.collection('examSessions').find({ userId }).toArray();
   for (const session of sessions) await deleteSessionData(db, session);
   await Promise.all([
     db.collection('faceEmbeddings').deleteMany({ userId }),
+    db.collection('payments').deleteMany({ userId, status: { $ne: 'paid' } }), // paid records stay for accounts
     db.collection('users').deleteOne({ _id: userId, role: 'candidate' }),
   ]);
   res.json({ deleted: true, candidateId: String(userId), sessionsDeleted: sessions.length });
 }));
 
-router.delete('/sessions/:id', requireAuth, requireRole('recruiter'), asyncHandler(async (req, res) => {
+router.delete('/sessions/:id', asyncHandler(async (req, res) => {
   const sessionId = parseObjectId(req.params.id);
   if (!sessionId) return res.status(400).json({ error: 'invalid_session' });
   const db = await getDb();
   const session = await db.collection('examSessions').findOne({ _id: sessionId });
   if (!session) return res.status(404).json({ error: 'report_not_found' });
-  const candidate = await db.collection('users').findOne({ _id: session.userId, role: 'candidate' }, { projection: { _id: 1 } });
+  const candidate = await db.collection('users').findOne({ _id: session.userId, role: 'candidate', ...studentScope(req) }, { projection: { _id: 1 } });
   if (!candidate) return res.status(404).json({ error: 'candidate_not_found' });
   await deleteSessionData(db, session);
   res.json({ deleted: true, sessionId: String(sessionId) });
@@ -195,7 +203,7 @@ async function promValue(base, query) {
   return Number.isFinite(v) ? v : null;
 }
 
-router.get('/system', requireAuth, requireRole('recruiter'), asyncHandler(async (_req, res) => {
+router.get('/system', platformOnly, asyncHandler(async (_req, res) => {
   const base = process.env.PROMETHEUS_URL;
   const local = await instanceSnapshot();
   let cluster = null;

@@ -90,6 +90,11 @@ const loadOwnedSession = asyncHandler(async (req, res, next) => {
   if (session.userId.toString() !== req.userId && req.role !== 'recruiter') {
     return res.status(403).json({ error: 'forbidden' });
   }
+  if (session.userId.toString() !== req.userId && req.orgId) {
+    // an institution's recruiter may open only its own students' sessions
+    const owner = await db.collection('users').findOne({ _id: session.userId }, { projection: { orgId: 1 } });
+    if (String(owner?.orgId ?? '') !== String(req.orgId)) return res.status(403).json({ error: 'forbidden' });
+  }
   req.session = session;
   req.db = db;
   next();
@@ -256,6 +261,17 @@ router.post('/sessions', requireAuth, asyncHandler(async (req, res) => {
   if (existing) {
     examSessions.inc({ section, event: 'resumed' });
     return res.json({ sessionId: existing._id.toString() });
+  }
+
+  // Free tier (only with BILLING_ENFORCE=on): one completed attempt per section; Hirex Pro retakes without limit.
+  if (process.env.BILLING_ENFORCE === 'on') {
+    const done = await db.collection('examSessions').countDocuments({ userId, section, status: { $in: ['submitted', 'auto_submitted'] } }, { limit: 1 });
+    if (done) {
+      const u = await db.collection('users').findOne({ _id: userId }, { projection: { proUntil: 1 } });
+      if (!(u?.proUntil && new Date(u.proUntil) > new Date())) {
+        return res.status(402).json({ error: 'upgrade_required', detail: 'You have used your free attempt for this section. Upgrade to Hirex Pro for unlimited retakes.' });
+      }
+    }
   }
 
   const now = new Date();

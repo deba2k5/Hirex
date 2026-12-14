@@ -16,6 +16,7 @@ import {
 } from '../lib/scheduler.js';
 import { examSessions } from '../lib/metrics.js';
 import { log } from '../lib/logger.js';
+import { examScope, recruiterScope, studentScope } from '../lib/orgs.js';
 
 const oid = (v) => (ObjectId.isValid(String(v)) ? new ObjectId(String(v)) : null);
 const DONE = ['submitted', 'auto_submitted'];
@@ -183,7 +184,7 @@ function examSummary(exam, extra = {}) {
 // =========================================================================== admin: exams
 
 export const adminExams = express.Router();
-adminExams.use(requireAuth, requireRole('recruiter'));
+adminExams.use(requireAuth, requireRole('recruiter'), recruiterScope(getDb));
 
 // AI reads the uploaded paper. Nothing is stored until the admin saves.
 adminExams.post('/parse', asyncHandler(async (req, res) => {
@@ -214,7 +215,7 @@ adminExams.post('/parse', asyncHandler(async (req, res) => {
 adminExams.get('/', asyncHandler(async (req, res) => {
   void tickInBackground();
   const db = await getDb();
-  const exams = await db.collection('scheduledExams').find({}).sort({ startAt: -1 }).limit(300).toArray();
+  const exams = await db.collection('scheduledExams').find(examScope(req)).sort({ startAt: -1 }).limit(300).toArray();
   const ids = exams.map((e) => e._id);
   const [sessionAgg, candidateCount] = await Promise.all([
     ids.length
@@ -223,7 +224,7 @@ adminExams.get('/', asyncHandler(async (req, res) => {
           { $group: { _id: '$scheduledExamId', started: { $sum: 1 }, submitted: { $sum: { $cond: [{ $in: ['$status', DONE] }, 1, 0] } }, avg: { $avg: '$scheduledPct' } } },
         ]).toArray()
       : [],
-    db.collection('users').countDocuments({ role: 'candidate' }),
+    db.collection('users').countDocuments({ role: 'candidate', ...studentScope(req) }),
   ]);
   const byExam = new Map(sessionAgg.map((a) => [String(a._id), a]));
   res.json({
@@ -274,6 +275,7 @@ adminExams.post('/', asyncHandler(async (req, res) => {
     scheduleVersion: 1,
     mail: {},
     portalUrl: origin,
+    orgId: req.orgId ? oid(req.orgId) : null,
     createdBy: oid(req.userId),
     createdAt: now,
     updatedAt: now,
@@ -291,7 +293,7 @@ async function loadExam(req, res, next) {
   const id = oid(req.params.id);
   if (!id) return res.status(400).json({ error: 'invalid_id' });
   const db = await getDb();
-  const exam = await db.collection('scheduledExams').findOne({ _id: id });
+  const exam = await db.collection('scheduledExams').findOne({ _id: id, ...examScope(req) });
   if (!exam) return res.status(404).json({ error: 'not_found' });
   req.db = db;
   req.exam = exam;
@@ -306,9 +308,10 @@ adminExams.get('/:id', asyncHandler(loadExam), asyncHandler(async (req, res) => 
     db.collection('mailOutbox').aggregate([{ $match: { examId: exam._id } }, { $group: { _id: { kind: '$kind', status: '$status' }, n: { $sum: 1 } } }]).toArray(),
     db.collection('mailOutbox').find({ examId: exam._id }).project({ to: 1, name: 1, kind: 1, status: 1, error: 1, attempts: 1, createdAt: 1, sentAt: 1 }).sort({ createdAt: -1 }).limit(300).toArray(),
   ]);
+  const orgScope = exam.orgId ? { orgId: exam.orgId } : {};
   const audienceUsers = exam.audience?.mode === 'all'
-    ? await db.collection('users').find({ role: 'candidate' }).project({ email: 1, displayName: 1, department: 1, enrollmentNo: 1 }).toArray()
-    : await db.collection('users').find({ _id: { $in: exam.audience?.userIds ?? [] }, role: 'candidate' }).project({ email: 1, displayName: 1, department: 1, enrollmentNo: 1 }).toArray();
+    ? await db.collection('users').find({ role: 'candidate', ...orgScope }).project({ email: 1, displayName: 1, department: 1, enrollmentNo: 1 }).toArray()
+    : await db.collection('users').find({ _id: { $in: exam.audience?.userIds ?? [] }, role: 'candidate', ...orgScope }).project({ email: 1, displayName: 1, department: 1, enrollmentNo: 1 }).toArray();
   const sessionIds = sessions.map((s) => s._id);
   const flags = sessionIds.length
     ? await db.collection('violations').aggregate([{ $match: { sessionId: { $in: sessionIds } } }, { $group: { _id: '$sessionId', n: { $sum: 1 } } }]).toArray()
@@ -459,16 +462,24 @@ adminExams.post('/:id/send', asyncHandler(loadExam), asyncHandler(async (req, re
 // =========================================================================== admin: mail agent
 
 export const adminMail = express.Router();
-adminMail.use(requireAuth, requireRole('recruiter'));
+adminMail.use(requireAuth, requireRole('recruiter'), recruiterScope(getDb));
 
-adminMail.get('/status', asyncHandler(async (_req, res) => {
+// an institution's recruiter sees only mail for its own exams
+async function mailScope(db, req) {
+  if (!req.orgId) return {};
+  const ids = (await db.collection('scheduledExams').find(examScope(req)).project({ _id: 1 }).toArray()).map((e) => e._id);
+  return { examId: { $in: ids } };
+}
+
+adminMail.get('/status', asyncHandler(async (req, res) => {
   void tickInBackground();
   const db = await getDb();
   const since = new Date(Date.now() - 7 * 24 * 3600_000);
+  const scope = await mailScope(db, req);
   const [agg, recent, upcoming] = await Promise.all([
-    db.collection('mailOutbox').aggregate([{ $match: { createdAt: { $gte: since } } }, { $group: { _id: '$status', n: { $sum: 1 } } }]).toArray(),
-    db.collection('mailOutbox').find({}).project({ to: 1, kind: 1, status: 1, error: 1, subject: 1, createdAt: 1, sentAt: 1, examId: 1 }).sort({ createdAt: -1 }).limit(60).toArray(),
-    db.collection('scheduledExams').find({ status: 'published', startAt: { $gt: new Date() }, 'reminder.enabled': true }).project({ title: 1, startAt: 1, reminder: 1, mail: 1, scheduleVersion: 1 }).sort({ startAt: 1 }).limit(10).toArray(),
+    db.collection('mailOutbox').aggregate([{ $match: { createdAt: { $gte: since }, ...scope } }, { $group: { _id: '$status', n: { $sum: 1 } } }]).toArray(),
+    db.collection('mailOutbox').find(scope).project({ to: 1, kind: 1, status: 1, error: 1, subject: 1, createdAt: 1, sentAt: 1, examId: 1 }).sort({ createdAt: -1 }).limit(60).toArray(),
+    db.collection('scheduledExams').find({ status: 'published', startAt: { $gt: new Date() }, 'reminder.enabled': true, ...examScope(req) }).project({ title: 1, startAt: 1, reminder: 1, mail: 1, scheduleVersion: 1 }).sort({ startAt: 1 }).limit(10).toArray(),
   ]);
   const cfg = mailConfig();
   const lock = await db.collection('schedulerLocks').findOne({ _id: 'tick' });
@@ -508,11 +519,11 @@ adminMail.post('/run', asyncHandler(async (_req, res) => {
 }));
 
 // Retry everything that failed (e.g. after fixing the SMTP password).
-adminMail.post('/retry', asyncHandler(async (_req, res) => {
+adminMail.post('/retry', asyncHandler(async (req, res) => {
   if (!mailConfig().configured) return res.status(409).json({ error: 'not_configured', detail: 'Mail is not configured on the server yet.' });
   const db = await getDb();
   const r = await db.collection('mailOutbox').updateMany(
-    { status: { $in: ['failed', 'not_configured'] }, createdAt: { $gte: new Date(Date.now() - 3 * 24 * 3600_000) } },
+    { status: { $in: ['failed', 'not_configured'] }, createdAt: { $gte: new Date(Date.now() - 3 * 24 * 3600_000) }, ...(await mailScope(db, req)) },
     { $set: { status: 'queued', attempts: 0, nextAttemptAt: new Date(), error: null } },
   );
   const drained = await drainOutbox(db, { budgetMs: 25_000 });
@@ -528,16 +539,18 @@ candidateExams.get('/mine', asyncHandler(async (req, res) => {
   void tickInBackground();
   const db = await getDb();
   const me = oid(req.userId);
+  const myOrg = (await db.collection('users').findOne({ _id: me }, { projection: { orgId: 1 } }))?.orgId ?? null;
   const exams = await db.collection('scheduledExams')
     .find({
       status: 'published',
+      orgId: myOrg ? { $in: [null, myOrg] } : null,
       $or: [{ 'audience.mode': 'all' }, { 'audience.userIds': me }],
       startAt: { $gt: new Date(Date.now() - 14 * 24 * 3600_000) },
     })
-    .project({ title: 1, examType: 1, startAt: 1, durationMin: 1, timezone: 1, notes: 1, questionCount: 1, totalPoints: 1, lateEntryMin: 1, status: 1, audience: 1 })
+    .project({ title: 1, examType: 1, startAt: 1, durationMin: 1, timezone: 1, notes: 1, questionCount: 1, totalPoints: 1, lateEntryMin: 1, status: 1, audience: 1, orgId: 1 })
     .sort({ startAt: 1 })
     .toArray();
-  const mine = exams.filter((e) => isAssigned(e, me));
+  const mine = exams.filter((e) => isAssigned(e, me, myOrg));
   const sessions = mine.length
     ? await db.collection('examSessions').find({ userId: me, scheduledExamId: { $in: mine.map((e) => e._id) } }).project({ scheduledExamId: 1, status: 1, scheduledPct: 1, scheduledScore: 1, scheduledMax: 1, endedAt: 1 }).toArray()
     : [];
@@ -575,7 +588,8 @@ candidateExams.post('/:id/start', asyncHandler(async (req, res) => {
   const db = await getDb();
   const me = oid(req.userId);
   const exam = await db.collection('scheduledExams').findOne({ _id: id, status: 'published' });
-  if (!exam || !isAssigned(exam, me)) return res.status(404).json({ error: 'not_found', detail: 'This exam is not assigned to you.' });
+  const myOrg = (await db.collection('users').findOne({ _id: me }, { projection: { orgId: 1 } }))?.orgId ?? null;
+  if (!exam || !isAssigned(exam, me, myOrg)) return res.status(404).json({ error: 'not_found', detail: 'This exam is not assigned to you.' });
   const now = Date.now();
   const start = new Date(exam.startAt).getTime();
   const end = examEnd(exam).getTime();

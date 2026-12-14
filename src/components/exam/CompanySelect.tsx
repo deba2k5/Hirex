@@ -4,6 +4,9 @@ import { ArrowRight, BrainCircuit, Calculator, Check, Clock, Code2, FileText, Mi
 import { apiGet, apiPost } from '@/lib/api';
 import { useAuthProfile } from '@/hooks/useAuthProfile';
 import AppHeader, { HeaderButton } from '@/components/shell/AppHeader';
+import UpgradeDialog from '@/components/billing/UpgradeDialog';
+import { billingApi, type ProStatus } from '@/lib/billing';
+import { ApiError } from '@/lib/api';
 import { Reveal, SpotlightCard } from '@/components/landing/motion';
 import ScheduledExamsStrip from './ScheduledExamsStrip';
 
@@ -176,6 +179,14 @@ const CompanySelect = ({ onSessionReady, onBack, onReports, onOpenReport }: Comp
   const nextUp = SECTIONS.find((x) => !best[x.key]);
   const visible = SECTIONS.filter((x) => filter === 'all' || (filter === 'done' ? !!best[x.key] : !best[x.key]));
 
+  const [pro, setPro] = useState<ProStatus | null>(null);
+  const [upgrade, setUpgrade] = useState<{ open: boolean; reason?: string }>({ open: false });
+  const [payEnabled, setPayEnabled] = useState(false);
+  useEffect(() => {
+    billingApi.me().then((r) => setPro(r.pro)).catch(() => {});
+    billingApi.plans().then((r) => setPayEnabled(r.enabled)).catch(() => {});
+  }, []);
+
   const startRound = async (section: Section) => {
     setStarting(section);
     setError('');
@@ -183,8 +194,9 @@ const CompanySelect = ({ onSessionReady, onBack, onReports, onOpenReport }: Comp
       const { sessionId } = await apiPost<{ sessionId: string }>('/api/exam/sessions', { section });
       onSessionReady(sessionId);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not start this section.');
       setStarting(null);
+      if (err instanceof ApiError && err.status === 402) { setUpgrade({ open: true, reason: err.message }); return; }
+      setError(err instanceof Error ? err.message : 'Could not start this section.');
     }
   };
 
@@ -193,9 +205,13 @@ const CompanySelect = ({ onSessionReady, onBack, onReports, onOpenReport }: Comp
   return (
     <div className="hirex-app-shell min-h-screen pb-24">
       <AppHeader section="Assessments" user={{ name: profile?.displayName, email: profile?.email }}>
+        {pro?.active
+          ? <HeaderButton onClick={() => setUpgrade({ open: true })}><span className="text-volt">Pro</span></HeaderButton>
+          : payEnabled && <HeaderButton onClick={() => setUpgrade({ open: true })}><span className="text-volt">Go Pro</span></HeaderButton>}
         <HeaderButton onClick={onReports}>My reports</HeaderButton>
         <HeaderButton onClick={onBack}>Log out</HeaderButton>
       </AppHeader>
+      <UpgradeDialog open={upgrade.open} reason={upgrade.reason} pro={pro} onClose={() => setUpgrade({ open: false })} onUpgraded={setPro} />
 
       <main className="mx-auto max-w-[1120px] px-5 pt-16 sm:px-8 lg:pt-24">
         <Reveal>

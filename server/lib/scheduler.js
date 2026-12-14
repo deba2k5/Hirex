@@ -69,12 +69,13 @@ const CANDIDATE_PROJECTION = { email: 1, displayName: 1 };
  */
 export async function recipientsFor(db, exam, mode = 'assigned', { userIds = [], extraEmails = [] } = {}) {
   const users = db.collection('users');
+  const scope = exam.orgId ? { orgId: exam.orgId } : {}; // an institution's exam reaches only its own students
   let rows = [];
   if (mode === 'all' || (mode === 'assigned' && exam.audience?.mode === 'all')) {
-    rows = await users.find({ role: 'candidate' }).project(CANDIDATE_PROJECTION).toArray();
+    rows = await users.find({ role: 'candidate', ...scope }).project(CANDIDATE_PROJECTION).toArray();
   } else {
     const ids = (mode === 'custom' ? userIds : exam.audience?.userIds ?? []).map(String).filter(ObjectId.isValid).map((id) => new ObjectId(id));
-    rows = ids.length ? await users.find({ _id: { $in: ids }, role: 'candidate' }).project(CANDIDATE_PROJECTION).toArray() : [];
+    rows = ids.length ? await users.find({ _id: { $in: ids }, role: 'candidate', ...scope }).project(CANDIDATE_PROJECTION).toArray() : [];
   }
   const out = new Map();
   for (const u of rows) if (u.email) out.set(u.email.toLowerCase(), { email: u.email.toLowerCase(), name: u.displayName ?? '', userId: u._id });
@@ -88,7 +89,8 @@ export async function recipientsFor(db, exam, mode = 'assigned', { userIds = [],
 }
 
 /** Is this candidate allowed to see / take the exam? */
-export function isAssigned(exam, userId) {
+export function isAssigned(exam, userId, userOrgId = null) {
+  if (exam.orgId && String(exam.orgId) !== String(userOrgId ?? '')) return false; // another institution's exam
   if (exam.audience?.mode === 'all') return true;
   return (exam.audience?.userIds ?? []).some((id) => String(id) === String(userId));
 }

@@ -4,10 +4,12 @@ import AppHeader, { HeaderButton } from '@/components/shell/AppHeader';
 import SystemHealth from '@/components/admin/SystemHealth';
 import ExamScheduler from '@/components/admin/ExamScheduler';
 import MailAgentPanel from '@/components/admin/MailAgentPanel';
+import PaymentsPanel from '@/components/admin/PaymentsPanel';
+import InstitutionPanel from '@/components/admin/InstitutionPanel';
+import { billingApi } from '@/lib/billing';
+import { ApiError } from '@/lib/api';
 import { AnimatePresence, motion } from 'framer-motion';
-import {
-  Activity, ArrowUpRight, Bot, CalendarClock, Users, ChevronRight, Download, FileText, Loader, RefreshCw, Search, ShieldAlert, Trash2, X,
-} from 'lucide-react';
+import { Activity, ArrowUpRight, Bot, CalendarClock, Users, ChevronRight, Download, FileText, Loader, RefreshCw, Search, ShieldAlert, Trash2, X, CreditCard, Building2 } from 'lucide-react';
 
 interface SessionSummary {
   id: string;
@@ -228,7 +230,13 @@ const RecruiterPortal = ({ onBack }: { onBack: () => void }) => {
   const [reportLoading, setReportLoading] = useState(false);
   const [error, setError] = useState('');
   const [, tick] = useState(0);
-  const [tab, setTab] = useState<'candidates' | 'exams' | 'mail'>('candidates');
+  const [tab, setTab] = useState<'candidates' | 'exams' | 'mail' | 'payments' | 'institution'>('candidates');
+  // null until known; the platform owner sees payments and system health, an institution sees its own licence
+  const [platform, setPlatform] = useState<boolean | null>(null);
+  const [orgName, setOrgName] = useState('');
+  useEffect(() => {
+    billingApi.org().then((r) => { setPlatform(r.platform); setOrgName(r.org?.name ?? ''); if (r.org && !r.org.active) setTab('institution'); }).catch(() => setPlatform(false));
+  }, []);
 
   const loadOverview = async (silent = false) => {
     if (!silent) {
@@ -238,6 +246,7 @@ const RecruiterPortal = ({ onBack }: { onBack: () => void }) => {
     try {
       setOverview(await apiGet<Overview>('/api/admin/overview'));
     } catch (err) {
+      if (err instanceof ApiError && err.status === 403) { setTab('institution'); return; }
       if (!silent) setError(err instanceof Error ? err.message : 'Unable to load admin data.');
     } finally {
       if (!silent) setLoading(false);
@@ -361,7 +370,7 @@ const RecruiterPortal = ({ onBack }: { onBack: () => void }) => {
 
   return (
     <div className="hirex-app-shell min-h-screen text-white">
-      <AppHeader section="Recruiter console">
+      <AppHeader section={orgName || "Recruiter console"}>
         <span className="mr-1 hidden items-center gap-2 rounded-full border border-white/10 bg-white/[.04] px-3.5 py-2 text-[.78rem] text-white/70 sm:inline-flex">
           <span className={`h-2 w-2 rounded-full ${(a?.liveCandidates ?? 0) > 0 ? 'animate-pulse-ring bg-volt' : 'bg-white/25'}`} />
           {a?.liveCandidates ?? 0} live
@@ -386,6 +395,14 @@ const RecruiterPortal = ({ onBack }: { onBack: () => void }) => {
               <h1 className="mt-2 text-4xl leading-[1.05] tracking-tight text-ivory sm:text-5xl">Mail <em>agent.</em></h1>
               <p className="mt-3 max-w-xl text-[.95rem] text-white/50">Schedule notices, 30-minute reminders and delivery status for every exam email.</p>
             </>}
+            {tab === 'institution' && <>
+              <h1 className="mt-2 text-4xl leading-[1.05] tracking-tight text-ivory sm:text-5xl">{platform ? <>Institu<em>tions.</em></> : <>Your <em>institution.</em></>}</h1>
+              <p className="mt-3 max-w-xl text-[.95rem] text-white/50">{platform ? 'Every college on Hirex Enterprise, with its licence and seats.' : 'Licence, seats, the student join code and your recruiter team.'}</p>
+            </>}
+            {tab === 'payments' && <>
+              <h1 className="mt-2 text-4xl leading-[1.05] tracking-tight text-ivory sm:text-5xl">Payments.</h1>
+              <p className="mt-3 max-w-xl text-[.95rem] text-white/50">Hirex Pro purchases through Razorpay, verified on the server before Pro is switched on.</p>
+            </>}
           </div>
           <div className={`flex items-center gap-2 ${tab === 'candidates' ? '' : 'hidden'}`}>
             <span className="sx-mono hidden text-[.7rem] text-white/35 sm:inline">updated {ago(overview?.generatedAt)}</span>
@@ -401,7 +418,7 @@ const RecruiterPortal = ({ onBack }: { onBack: () => void }) => {
         {error && <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-signal-red/30 bg-signal-red/10 p-4 text-sm text-red-200">{error}<button onClick={() => setError('')} aria-label="Dismiss"><X className="h-4 w-4" /></button></div>}
 
         <nav className="flex flex-wrap gap-1 rounded-full border border-white/[.08] bg-ink-900/70 p-1 sm:inline-flex" aria-label="Console sections">
-          {([['candidates', 'Candidates', Users], ['exams', 'Scheduled exams', CalendarClock], ['mail', 'Mail agent', Bot]] as const).map(([k, label, Icon]) => (
+          {([['candidates', 'Candidates', Users], ['exams', 'Scheduled exams', CalendarClock], ['mail', 'Mail agent', Bot], ['institution', platform ? 'Institutions' : 'Institution', Building2], ['payments', 'Payments', CreditCard]] as const).filter(([k]) => k !== 'payments' || platform).map(([k, label, Icon]) => (
             <button key={k} onClick={() => setTab(k)} aria-current={tab === k ? 'page' : undefined} className={`relative inline-flex items-center gap-2 rounded-full px-4 py-2 text-[.82rem] transition ${tab === k ? 'text-ink-950' : 'text-white/60 hover:text-ivory'}`}>
               {tab === k && <motion.span layoutId="console-tab" className="absolute inset-0 rounded-full bg-volt" transition={{ type: 'spring', stiffness: 420, damping: 34 }} />}
               <Icon className="relative h-3.5 w-3.5" /><span className="relative">{label}</span>
@@ -416,6 +433,8 @@ const RecruiterPortal = ({ onBack }: { onBack: () => void }) => {
           />
         )}
         {tab === 'mail' && <MailAgentPanel />}
+        {tab === 'payments' && platform && <PaymentsPanel />}
+        {tab === 'institution' && <InstitutionPanel />}
 
         {tab === 'candidates' && (loading ? (
           <div className="flex items-center justify-center py-28 text-white/60"><Loader className="mr-3 h-5 w-5 animate-spin" />Loading candidate records…</div>
@@ -438,7 +457,7 @@ const RecruiterPortal = ({ onBack }: { onBack: () => void }) => {
               ))}
             </div>
 
-            <SystemHealth />
+            {platform && <SystemHealth />}
 
             {/* insights */}
             <div className="grid gap-4 lg:grid-cols-[1.25fr_.9fr_1fr]">

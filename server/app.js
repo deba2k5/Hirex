@@ -11,6 +11,8 @@ import examRoutes from './routes/exam.js';
 import adminRoutes from './routes/admin.js';
 import codeRoutes from './routes/code.js';
 import { adminExams, adminMail, candidateExams } from './routes/scheduledExams.js';
+import { billing, adminBilling } from './routes/billing.js';
+import { orgRoutes } from './routes/orgs.js';
 import { pingDb } from './db.js';
 import { log, requestTelemetry } from './lib/logger.js';
 import { metricsText, registry } from './lib/metrics.js';
@@ -27,7 +29,11 @@ export const markShuttingDown = () => {
 
 app.use(requestTelemetry);
 app.use(cors());
-app.use(express.json({ limit: '30mb' })); // snapshots and short speaking recordings are base64 payloads
+app.use(express.json({
+  limit: '30mb',
+  // Razorpay webhooks are signed over the exact bytes received
+  verify: (req, _res, buf) => { if (req.originalUrl.startsWith('/api/billing/webhook')) req.rawBody = buf; },
+})); // snapshots and short speaking recordings are base64 payloads
 
 // liveness: the process is up
 app.get('/api/health', (_req, res) => res.json({ ok: true }));
@@ -58,6 +64,9 @@ app.use('/api/exam', examRoutes);
 app.use('/api/admin/exams', adminExams);
 app.use('/api/admin/mail', adminMail);
 app.use('/api/scheduled', candidateExams);
+app.use('/api/billing', billing);
+app.use('/api/admin/billing', adminBilling);
+app.use('/api/org', orgRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/code', codeRoutes);
 app.use('/api', (_req, res) => res.status(404).json({ error: 'not_found' }));

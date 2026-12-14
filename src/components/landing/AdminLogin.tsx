@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowLeft, Eye, EyeOff, Lock } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Building2, Eye, EyeOff, Lock } from 'lucide-react';
 import { BrandMark, Wordmark } from './brand';
 
 interface Props {
@@ -9,6 +9,8 @@ interface Props {
   loading: boolean;
   onSubmit: () => void;
   onCancel: () => void;
+  /** a college without a licence buys Hirex Enterprise */
+  onEnterprise?: () => void;
 }
 
 const field =
@@ -22,7 +24,7 @@ const CAPABILITIES: Array<[string, string]> = [
 ];
 
 /** Recruiter sign-in, in the Signal language of the rest of the app. Behaviour is unchanged. */
-export default function AdminLogin({ credentials, onChange, error, loading, onSubmit, onCancel }: Props) {
+export default function AdminLogin({ credentials, onChange, error, loading, onSubmit, onCancel, onEnterprise }: Props) {
   const [show, setShow] = useState(false);
   return (
     <div className="hirex-app-shell relative grid min-h-screen overflow-hidden lg:grid-cols-[1fr_1fr]">
@@ -49,11 +51,11 @@ export default function AdminLogin({ credentials, onChange, error, loading, onSu
           >
             <p className="sx-eyebrow text-volt">Recruiter access</p>
             <h1 className="mt-3 text-5xl leading-[1.02] tracking-tight text-ivory">Open the <em>console.</em></h1>
-            <p className="mt-4 text-white/50">Sign in with your admin ID to review candidates, reports and integrity signals.</p>
+            <p className="mt-4 text-white/50">Sign in with your institution email or admin ID to review candidates, reports and integrity signals.</p>
 
             <div className="mt-9 space-y-5">
               <div>
-                <label htmlFor="admin-id" className="sx-mono mb-2 block text-[.68rem] uppercase tracking-[.16em] text-white/45">Admin ID</label>
+                <label htmlFor="admin-id" className="sx-mono mb-2 block text-[.68rem] uppercase tracking-[.16em] text-white/45">Email or admin ID</label>
                 <input
                   id="admin-id"
                   type="text"
@@ -61,7 +63,7 @@ export default function AdminLogin({ credentials, onChange, error, loading, onSu
                   autoFocus
                   value={credentials.id}
                   onChange={(e) => onChange({ ...credentials, id: e.target.value })}
-                  placeholder="admin@company.com"
+                  placeholder="placement@college.edu"
                   className={field}
                 />
               </div>
@@ -100,6 +102,13 @@ export default function AdminLogin({ credentials, onChange, error, loading, onSu
               {loading ? 'Checking…' : 'Sign in to console'}
             </button>
             <p className="sx-mono mt-5 text-center text-[.66rem] text-white/30">Recruiter accounts only · sessions are signed and expire</p>
+            {onEnterprise && (
+              <button type="button" onClick={onEnterprise} className="group mt-8 flex w-full items-center gap-4 rounded-2xl border border-volt/25 bg-volt/[.04] p-4 text-left transition hover:border-volt/50">
+                <span className="grid h-10 w-10 flex-none place-items-center rounded-xl bg-volt/15 text-volt"><Building2 className="h-5 w-5" /></span>
+                <span className="flex-1"><span className="block text-[.92rem] text-ivory">New college? Get Hirex Enterprise</span><span className="block text-[.78rem] text-white/45">2 recruiters · 500 students · from ₹20,000</span></span>
+                <ArrowRight className="h-4 w-4 text-white/40 transition group-hover:translate-x-0.5 group-hover:text-volt" />
+              </button>
+            )}
           </form>
         </div>
       </div>

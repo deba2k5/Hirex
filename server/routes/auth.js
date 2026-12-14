@@ -8,16 +8,19 @@ import { requireAuth } from '../middleware/auth.js';
 import { toUserDto } from '../lib/sanitize.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
 import { tickInBackground } from '../lib/scheduler.js';
+import { joinOrg } from '../lib/orgs.js';
 
 const router = express.Router();
 const TOKEN_EXPIRY = '7d';
 
 function issueToken(user) {
-  return jwt.sign({ sub: user._id.toString(), role: user.role }, process.env.JWT_SECRET, { expiresIn: TOKEN_EXPIRY });
+  const claims = { sub: user._id.toString(), role: user.role };
+  if (user.role === 'recruiter' && user.orgId) claims.org = String(user.orgId);
+  return jwt.sign(claims, process.env.JWT_SECRET, { expiresIn: TOKEN_EXPIRY });
 }
 
 router.post('/signup', asyncHandler(async (req, res) => {
-  const { name, email, year, department, enrollmentNo, password } = req.body ?? {};
+  const { name, email, year, department, enrollmentNo, password, institutionCode } = req.body ?? {};
   if (
     typeof name !== 'string' ||
     typeof email !== 'string' ||
@@ -60,9 +63,22 @@ router.post('/signup', asyncHandler(async (req, res) => {
     createdAt: now,
     updatedAt: now,
   };
+  if (institutionCode && String(institutionCode).trim()) {
+    // check the code before creating the account, so a typo doesn't leave an account outside the institution
+    const org = await db.collection('organizations').findOne({ joinCode: String(institutionCode).trim().toUpperCase() });
+    if (!org) return res.status(400).json({ error: 'invalid_code', detail: 'No institution uses that code. Check it with your placement cell, or leave it empty.' });
+  }
   const { insertedId } = await users.insertOne(doc);
   doc._id = insertedId;
   authEvents.inc({ event: 'signup' });
+  if (institutionCode && String(institutionCode).trim()) {
+    const joined = await joinOrg(db, insertedId, institutionCode);
+    if (!joined.ok) {
+      await users.deleteOne({ _id: insertedId });
+      return res.status(joined.status).json({ error: joined.error, detail: joined.detail });
+    }
+    Object.assign(doc, await users.findOne({ _id: insertedId }, { projection: { orgId: 1, proUntil: 1 } }));
+  }
 
   res.status(201).json({ token: issueToken(doc), user: toUserDto(doc) });
 }));
@@ -74,7 +90,7 @@ router.post('/login', asyncHandler(async (req, res) => {
   }
 
   const db = await getDb();
-  const user = await db.collection('users').findOne({ email: email.trim().toLowerCase() });
+  const user = await db.collection('users').findOne({ email: email.trim().toLowerCase(), role: 'candidate' });
   if (!user) {
     authEvents.inc({ event: 'login_failed' });
     return res.status(401).json({ error: 'invalid_credentials' });
@@ -100,9 +116,21 @@ router.post('/recruiter-login', asyncHandler(async (req, res) => {
   const { id, password } = req.body ?? {};
   const configuredId = process.env.ADMIN_EMAIL || 'admin@gmail.com';
   const configuredPassword = process.env.ADMIN_PASSWORD || 'admin123';
-  if (typeof id !== 'string' || typeof password !== 'string' || id !== configuredId || password !== configuredPassword) {
-    authEvents.inc({ event: 'recruiter_login_failed' });
-    return res.status(401).json({ error: 'invalid_credentials' });
+  if (typeof id !== 'string' || typeof password !== 'string') return res.status(401).json({ error: 'invalid_credentials' });
+  if (id !== configuredId || password !== configuredPassword) {
+    // an institution's recruiter (Enterprise licence)
+    const db = await getDb();
+    const rec = await db.collection('users').findOne({ email: id.trim().toLowerCase(), role: 'recruiter' });
+    const ok = rec ? (await verifyPassword(password, rec.passwordHash)).ok : false;
+    if (!ok) {
+      authEvents.inc({ event: 'recruiter_login_failed' });
+      return res.status(401).json({ error: 'invalid_credentials' });
+    }
+    // an expired institution may still sign in: the console shows the licence and the renew button
+    const org = rec.orgId ? await db.collection('organizations').findOne({ _id: rec.orgId }, { projection: { _id: 1 } }) : null;
+    if (!org) return res.status(401).json({ error: 'invalid_credentials' });
+    authEvents.inc({ event: 'recruiter_login' });
+    return res.json({ token: issueToken(rec), user: toUserDto(rec) });
   }
   authEvents.inc({ event: 'recruiter_login' });
   const recruiter = {
