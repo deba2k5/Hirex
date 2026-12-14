@@ -263,14 +263,23 @@ router.post('/sessions', requireAuth, asyncHandler(async (req, res) => {
     return res.json({ sessionId: existing._id.toString() });
   }
 
-  // Free tier (only with BILLING_ENFORCE=on): one completed attempt per section; Hirex Pro retakes without limit.
-  if (process.env.BILLING_ENFORCE === 'on') {
-    const done = await db.collection('examSessions').countDocuments({ userId, section, status: { $in: ['submitted', 'auto_submitted'] } }, { limit: 1 });
-    if (done) {
-      const u = await db.collection('users').findOne({ _id: userId }, { projection: { proUntil: 1 } });
-      if (!(u?.proUntil && new Date(u.proUntil) > new Date())) {
-        return res.status(402).json({ error: 'upgrade_required', detail: 'You have used your free attempt for this section. Upgrade to Hirex Pro for unlimited retakes.' });
-      }
+  // Free trial: accounts created since the trial launched (freeTrial: true) get ONE attempt per practice
+  // section, once (any attempt counts, finished or not; an open attempt is resumed above). Hirex Pro and
+  // institution students retake without limit. Older accounts keep free retakes unless BILLING_ENFORCE=on,
+  // which limits them to one completed attempt per section.
+  const enforceAll = process.env.BILLING_ENFORCE === 'on';
+  const me = await db.collection('users').findOne({ _id: userId }, { projection: { proUntil: 1, freeTrial: 1 } });
+  const isPro = Boolean(me?.proUntil && new Date(me.proUntil) > new Date());
+  if (!isPro && (me?.freeTrial || enforceAll)) {
+    const used = await db.collection('examSessions').countDocuments(
+      me?.freeTrial
+        ? { userId, section, scheduledExamId: null }
+        : { userId, section, scheduledExamId: null, status: { $in: ['submitted', 'auto_submitted'] } },
+      { limit: 1 },
+    );
+    if (used) {
+      examSessions.inc({ section, event: 'trial_used' });
+      return res.status(402).json({ error: 'upgrade_required', detail: 'Your free trial attempt for this section is used. Upgrade to Hirex Pro to retake it as often as you like.' });
     }
   }
 

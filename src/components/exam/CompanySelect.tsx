@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowRight, BrainCircuit, Calculator, Check, Clock, Code2, FileText, Mic2, MessageSquareText, RotateCcw, ShieldCheck, Sparkles, type LucideIcon } from 'lucide-react';
+import { ArrowRight, BrainCircuit, Calculator, Check, Clock, Code2, FileText, Lock, Mic2, MessageSquareText, RotateCcw, ShieldCheck, Sparkles, type LucideIcon } from 'lucide-react';
 import { apiGet, apiPost } from '@/lib/api';
 import { useAuthProfile } from '@/hooks/useAuthProfile';
 import AppHeader, { HeaderButton } from '@/components/shell/AppHeader';
 import UpgradeDialog from '@/components/billing/UpgradeDialog';
-import { billingApi, type ProStatus } from '@/lib/billing';
+import { billingApi, type ProStatus, type TrialStatus } from '@/lib/billing';
 import { ApiError } from '@/lib/api';
 import { Reveal, SpotlightCard } from '@/components/landing/motion';
 import ScheduledExamsStrip from './ScheduledExamsStrip';
@@ -182,12 +182,19 @@ const CompanySelect = ({ onSessionReady, onBack, onReports, onOpenReport }: Comp
   const [pro, setPro] = useState<ProStatus | null>(null);
   const [upgrade, setUpgrade] = useState<{ open: boolean; reason?: string }>({ open: false });
   const [payEnabled, setPayEnabled] = useState(false);
+  const [trial, setTrial] = useState<TrialStatus | null>(null);
+  const loadBilling = () => billingApi.me().then((r) => { setPro(r.pro); setTrial(r.trial); }).catch(() => {});
+  // free trial: one attempt per section for new accounts, unless they have Pro
+  const onTrial = !!trial && !pro?.active;
+  const trialUsed = (key: string) => onTrial && trial!.usedSections.includes(key);
+  const trialLeft = onTrial ? SECTIONS.filter((x) => !trial!.usedSections.includes(x.key)).length : 0;
   useEffect(() => {
-    billingApi.me().then((r) => setPro(r.pro)).catch(() => {});
+    void loadBilling();
     billingApi.plans().then((r) => setPayEnabled(r.enabled)).catch(() => {});
   }, []);
 
   const startRound = async (section: Section) => {
+    if (trialUsed(section)) { setUpgrade({ open: true, reason: 'Your free trial attempt for this section is used. Upgrade to Hirex Pro to retake it as often as you like.' }); return; }
     setStarting(section);
     setError('');
     try {
@@ -195,7 +202,7 @@ const CompanySelect = ({ onSessionReady, onBack, onReports, onOpenReport }: Comp
       onSessionReady(sessionId);
     } catch (err) {
       setStarting(null);
-      if (err instanceof ApiError && err.status === 402) { setUpgrade({ open: true, reason: err.message }); return; }
+      if (err instanceof ApiError && err.status === 402) { setUpgrade({ open: true, reason: err.message }); void loadBilling(); return; }
       setError(err instanceof Error ? err.message : 'Could not start this section.');
     }
   };
@@ -211,7 +218,7 @@ const CompanySelect = ({ onSessionReady, onBack, onReports, onOpenReport }: Comp
         <HeaderButton onClick={onReports}>My reports</HeaderButton>
         <HeaderButton onClick={onBack}>Log out</HeaderButton>
       </AppHeader>
-      <UpgradeDialog open={upgrade.open} reason={upgrade.reason} pro={pro} onClose={() => setUpgrade({ open: false })} onUpgraded={setPro} />
+      <UpgradeDialog open={upgrade.open} reason={upgrade.reason} pro={pro} onClose={() => setUpgrade({ open: false })} onUpgraded={(p) => { setPro(p); void loadBilling(); }} />
 
       <main className="mx-auto max-w-[1120px] px-5 pt-16 sm:px-8 lg:pt-24">
         <Reveal>
@@ -229,6 +236,17 @@ const CompanySelect = ({ onSessionReady, onBack, onReports, onOpenReport }: Comp
         {error && (
           <div role="alert" className="mt-8 rounded-2xl border border-red-400/25 bg-red-500/10 px-5 py-4 text-sm text-red-200">
             {error}
+          </div>
+        )}
+
+        {onTrial && (
+          <div className="mt-8 flex flex-col gap-4 rounded-2xl border border-volt/25 bg-volt/[.04] px-6 py-5 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="text-[.7rem] font-semibold uppercase tracking-[.18em] text-volt">Free trial</p>
+              <p className="mt-1 text-[.95rem] text-ivory">One attempt at each of the {SECTIONS.length} sections. {trialLeft === 0 ? 'You have used them all.' : `${trialLeft} of ${SECTIONS.length} left.`}</p>
+              <p className="mt-0.5 text-[.82rem] text-white/50">Go Pro to retake any section as often as you like.</p>
+            </div>
+            <button onClick={() => setUpgrade({ open: true })} className="lx-btn-gold inline-flex h-11 flex-none items-center justify-center gap-2 rounded-full px-6 text-[.85rem]">Go Pro <ArrowRight className="h-4 w-4" /></button>
           </div>
         )}
 
@@ -292,6 +310,7 @@ const CompanySelect = ({ onSessionReady, onBack, onReports, onOpenReport }: Comp
             const busy = starting === s.key;
             const mins = durations[s.key] ?? s.fallbackMinutes;
             const b = best[s.key];
+            const locked = trialUsed(s.key);
             return (
               <motion.div key={s.key} layout initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.96 }} transition={{ duration: 0.4, delay: (i % 3) * 0.06 }}>
                 <SpotlightCard
@@ -325,10 +344,10 @@ const CompanySelect = ({ onSessionReady, onBack, onReports, onOpenReport }: Comp
                     <button
                       onClick={() => startRound(s.key)}
                       disabled={starting !== null}
-                      className="lx-btn-gold group inline-flex h-12 w-full items-center justify-center gap-2 rounded-full text-[.9rem] disabled:cursor-not-allowed disabled:opacity-50"
+                      className={`${locked ? 'border border-volt/40 text-volt hover:bg-volt/10' : 'lx-btn-gold'} group inline-flex h-12 w-full items-center justify-center gap-2 rounded-full text-[.9rem] disabled:cursor-not-allowed disabled:opacity-50`}
                     >
-                      {busy ? 'Starting…' : b ? 'Retake section' : 'Begin section'}
-                      {!busy && (b ? <RotateCcw className="h-4 w-4" /> : <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1" />)}
+                      {busy ? 'Starting…' : locked ? 'Retake with Pro' : b ? 'Retake section' : 'Begin section'}
+                      {!busy && (locked ? <Lock className="h-4 w-4" /> : b ? <RotateCcw className="h-4 w-4" /> : <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1" />)}
                     </button>
                     </div>
                   </div>

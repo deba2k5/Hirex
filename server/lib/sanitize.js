@@ -11,6 +11,7 @@ export function toUserDto(userDoc) {
     faceEnrolled: Boolean(userDoc.faceEnrolled),
     enrollmentStatus: userDoc.enrollmentStatus ?? 'pending',
     orgId: userDoc.orgId ? String(userDoc.orgId) : null,
+    freeTrial: Boolean(userDoc.freeTrial),
     proUntil: userDoc.proUntil && new Date(userDoc.proUntil) > new Date() ? new Date(userDoc.proUntil).toISOString() : null,
   };
 }

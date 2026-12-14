@@ -14,6 +14,7 @@ export interface OrgResponse {
   payments?: Array<{ id: string; planId: string; amount: number; paidAt: string; paymentId: string }>;
 }
 export interface ProStatus { active: boolean; until: string | null; plan: string | null }
+export interface TrialStatus { attemptsPerSection: number; usedSections: string[] }
 export interface PaymentRow {
   id: string; planId: string; planName: string; amount: number; currency: string; status: 'created' | 'paid' | 'failed';
   orderId: string; paymentId: string | null; method: string | null; createdAt: string; paidAt: string | null;
@@ -27,7 +28,7 @@ export interface AdminBilling {
 
 export const billingApi = {
   plans: () => apiGet<PlansResponse>('/api/billing/plans'),
-  me: () => apiGet<{ pro: ProStatus; payments: PaymentRow[] }>('/api/billing/me'),
+  me: () => apiGet<{ pro: ProStatus; trial: TrialStatus | null; payments: PaymentRow[] }>('/api/billing/me'),
   admin: () => apiGet<AdminBilling>('/api/admin/billing'),
   org: () => apiGet<OrgResponse>('/api/org'),
   addRecruiter: (b: { name: string; email: string; password: string }) => apiPost<{ id: string }>('/api/org/recruiters', b),

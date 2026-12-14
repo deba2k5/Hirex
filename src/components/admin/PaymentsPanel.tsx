@@ -30,7 +30,7 @@ export default function PaymentsPanel() {
   const checks: Array<[boolean, string, string]> = [
     [c.enabled, 'Razorpay keys', c.enabled ? `${c.live ? 'Live' : 'Test'} mode · ${c.keyId}` : 'Set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET'],
     [c.webhook, 'Webhook', c.webhook ? 'Signed webhooks accepted' : 'Optional: add a webhook so payments settle even if the student closes the tab'],
-    [c.enforce, 'Free-tier limit', c.enforce ? 'On: one free attempt per section, Pro retakes without limit' : 'Off: every student can retake freely (set BILLING_ENFORCE=on to sell Pro)'],
+    [true, 'Free trial', `New accounts: one attempt at each section, then Pro to retake. Older accounts: ${c.enforce ? 'one completed attempt per section' : 'free retakes (set BILLING_ENFORCE=on to limit them too)'}`],
   ];
 
   return (

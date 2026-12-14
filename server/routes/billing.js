@@ -34,9 +34,18 @@ billing.get('/plans', (_req, res) => {
 
 billing.get('/me', requireAuth, asyncHandler(async (req, res) => {
   const d = await db();
-  const user = await d.collection('users').findOne({ _id: new ObjectId(req.userId) }, { projection: { proUntil: 1, proPlan: 1 } });
-  const payments = await d.collection('payments').find({ userId: new ObjectId(req.userId) }).sort({ createdAt: -1 }).limit(20).toArray();
-  res.json({ pro: { ...proStatus(user), plan: user?.proPlan ?? null }, payments: payments.map(paymentDto) });
+  const uid = new ObjectId(req.userId);
+  const user = await d.collection('users').findOne({ _id: uid }, { projection: { proUntil: 1, proPlan: 1, freeTrial: 1 } });
+  const [payments, used] = await Promise.all([
+    d.collection('payments').find({ userId: uid }).sort({ createdAt: -1 }).limit(20).toArray(),
+    user?.freeTrial ? d.collection('examSessions').distinct('section', { userId: uid, scheduledExamId: null }) : [],
+  ]);
+  res.json({
+    pro: { ...proStatus(user), plan: user?.proPlan ?? null },
+    // the free trial: which practice sections have used their one attempt
+    trial: user?.freeTrial ? { attemptsPerSection: 1, usedSections: used.filter(Boolean) } : null,
+    payments: payments.map(paymentDto),
+  });
 }));
 
 billing.post('/orders', requireAuth, requireRole('candidate'), asyncHandler(async (req, res) => {

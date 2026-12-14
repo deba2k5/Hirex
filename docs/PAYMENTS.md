@@ -59,3 +59,11 @@ Plans live in `server/lib/orgs.js` (`ENTERPRISE_PLANS`). Amounts are in paise.
 - its own scheduled exams, mail and reminders.
 
 Its exams reach only its own students. Payments and System Health are for the platform owner only, which is the `ADMIN_EMAIL` login. That login sees every institution under Institutions.
+
+## Free trial (new accounts)
+
+Every account created from this release on is marked `freeTrial: true` at sign-up. Such an account gets **one attempt at each of the 6 practice sections**, once. Any attempt counts, finished or not, but an attempt still in progress is resumed rather than counted again. A second attempt at a section returns `402 upgrade_required`, and the app opens the Go Pro dialog.
+- Hirex Pro and institution students (who get Pro through their college) retake without limit.
+- Scheduled exams from a recruiter never count towards the trial.
+- Accounts created before the trial are not affected. They retake freely unless `BILLING_ENFORCE=on`, which limits them to one completed attempt per section.
+- `GET /api/billing/me` returns `trial: { attemptsPerSection, usedSections }` (or `null`). The dashboard uses it to show the trial banner and "Retake with Pro" on used sections.

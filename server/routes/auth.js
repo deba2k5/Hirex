@@ -68,6 +68,7 @@ router.post('/signup', asyncHandler(async (req, res) => {
     const org = await db.collection('organizations').findOne({ joinCode: String(institutionCode).trim().toUpperCase() });
     if (!org) return res.status(400).json({ error: 'invalid_code', detail: 'No institution uses that code. Check it with your placement cell, or leave it empty.' });
   }
+  doc.freeTrial = true; // new accounts: one free attempt per section (see POST /api/exam/sessions)
   const { insertedId } = await users.insertOne(doc);
   doc._id = insertedId;
   authEvents.inc({ event: 'signup' });
