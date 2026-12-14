@@ -1,0 +1,41 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    stack: hirex
+
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+scrape_configs:
+  # every API replica: "api" resolves to all of them on the compose network
+  - job_name: hirex-api
+    metrics_path: /metrics
+    dns_sd_configs:
+      - names: [api]
+        type: A
+        port: 8787
+        refresh_interval: 15s
+
+  - job_name: nginx
+    static_configs:
+      - targets: ["nginx-exporter:9113"]
+
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  - job_name: loki
+    static_configs:
+      - targets: ["loki:3100"]
+
+  - job_name: alloy
+    static_configs:
+      - targets: ["alloy:12345"]
+
+  # only present with --profile local-db
+  - job_name: mongodb
+    dns_sd_configs:
+      - names: [mongo-exporter]
+        type: A
+        port: 9216

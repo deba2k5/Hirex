@@ -1,5 +1,6 @@
 import express from 'express';
-import bcrypt from 'bcryptjs';
+import { hashPassword, verifyPassword } from '../lib/passwords.js';
+import { authEvents } from '../lib/metrics.js';
 import jwt from 'jsonwebtoken';
 import { ObjectId } from 'mongodb';
 import { getDb } from '../db.js';
@@ -43,7 +44,7 @@ router.post('/signup', asyncHandler(async (req, res) => {
   const existing = await users.findOne({ email: normalizedEmail });
   if (existing) return res.status(409).json({ error: 'email_taken' });
 
-  const passwordHash = await bcrypt.hash(password, 10);
+  const passwordHash = await hashPassword(password);
   const now = new Date();
   const doc = {
     email: normalizedEmail,
@@ -60,6 +61,7 @@ router.post('/signup', asyncHandler(async (req, res) => {
   };
   const { insertedId } = await users.insertOne(doc);
   doc._id = insertedId;
+  authEvents.inc({ event: 'signup' });
 
   res.status(201).json({ token: issueToken(doc), user: toUserDto(doc) });
 }));
@@ -72,10 +74,23 @@ router.post('/login', asyncHandler(async (req, res) => {
 
   const db = await getDb();
   const user = await db.collection('users').findOne({ email: email.trim().toLowerCase() });
-  if (!user) return res.status(401).json({ error: 'invalid_credentials' });
+  if (!user) {
+    authEvents.inc({ event: 'login_failed' });
+    return res.status(401).json({ error: 'invalid_credentials' });
+  }
 
-  const ok = await bcrypt.compare(password, user.passwordHash);
-  if (!ok) return res.status(401).json({ error: 'invalid_credentials' });
+  const { ok, upgrade } = await verifyPassword(password, user.passwordHash);
+  if (!ok) {
+    authEvents.inc({ event: 'login_failed' });
+    return res.status(401).json({ error: 'invalid_credentials' });
+  }
+  if (upgrade) {
+    // move legacy bcrypt hashes to scrypt without delaying the reply
+    hashPassword(password)
+      .then((passwordHash) => db.collection('users').updateOne({ _id: user._id }, { $set: { passwordHash } }))
+      .catch(() => {});
+  }
+  authEvents.inc({ event: 'login' });
 
   res.json({ token: issueToken(user), user: toUserDto(user) });
 }));
@@ -85,8 +100,10 @@ router.post('/recruiter-login', asyncHandler(async (req, res) => {
   const configuredId = process.env.ADMIN_EMAIL || 'admin@gmail.com';
   const configuredPassword = process.env.ADMIN_PASSWORD || 'admin123';
   if (typeof id !== 'string' || typeof password !== 'string' || id !== configuredId || password !== configuredPassword) {
+    authEvents.inc({ event: 'recruiter_login_failed' });
     return res.status(401).json({ error: 'invalid_credentials' });
   }
+  authEvents.inc({ event: 'recruiter_login' });
   const recruiter = {
     _id: new ObjectId('000000000000000000000001'),
     email: configuredId,
@@ -97,8 +114,14 @@ router.post('/recruiter-login', asyncHandler(async (req, res) => {
 }));
 
 // Presence: the candidate app pings this every ~25 s, so the recruiter dashboard can show who is online.
+const lastBeat = new Map();
 router.post('/heartbeat', requireAuth, asyncHandler(async (req, res) => {
   const page = typeof req.body?.page === 'string' ? req.body.page.slice(0, 40) : null;
+  // presence only needs ~1 write a minute per candidate: skip writes that would change nothing visible
+  const last = lastBeat.get(req.userId);
+  if (last && last.page === page && Date.now() - last.at < 45_000) return res.json({ ok: true });
+  lastBeat.set(req.userId, { page, at: Date.now() });
+  if (lastBeat.size > 50_000) lastBeat.clear();
   const db = await getDb();
   await db.collection('users').updateOne(
     { _id: new ObjectId(req.userId), role: 'candidate' },

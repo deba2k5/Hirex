@@ -1,0 +1,195 @@
+# Hirex production-style stack.
+#
+#   docker compose up -d --build                       # API x4 + nginx + Prometheus + Grafana + Loki + Alloy
+#   docker compose --profile local-db up -d --build    # ...plus a local MongoDB (set MONGODB_URI=mongodb://mongo:27017)
+#   docker compose --profile judge0 up -d              # ...plus a self-hosted Judge0 code runner
+#   API_REPLICAS=8 docker compose up -d --scale api=8  # scale out
+#
+# Site: http://localhost  ·  Grafana: http://localhost/grafana  ·  Prometheus: http://localhost:9090 (local only)
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "20m", max-file: "5" }
+
+services:
+  # ------------------------------------------------------------------ application
+  api:
+    build: { context: ., target: runtime }
+    image: ${HIREX_IMAGE:-hirex:local}
+    env_file: [.env]
+    environment:
+      NODE_ENV: production
+      SERVE_STATIC: "true"
+      ENSURE_INDEXES: ${ENSURE_INDEXES:-true}
+      MONGO_MAX_POOL: ${MONGO_MAX_POOL:-60}       # replicas x pool must stay under the Mongo connection limit
+      PROMETHEUS_URL: http://prometheus:9090
+      GRAFANA_PUBLIC_URL: ${GRAFANA_PUBLIC_URL:-/grafana/}
+      JUDGE0_URL: ${JUDGE0_URL:-https://ce.judge0.com}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      VITE_API_BASE_URL: ""
+    deploy:
+      replicas: ${API_REPLICAS:-4}
+      resources:
+        limits: { cpus: "1.0", memory: 1g }
+        reservations: { memory: 256m }
+      restart_policy: { condition: on-failure, max_attempts: 10 }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8787/api/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 25s
+    stop_grace_period: 30s
+    expose: ["8787"]
+    labels: { logging: "hirex", service: "api" }
+    logging: *logging
+    restart: unless-stopped
+
+  nginx:
+    image: nginx:1.27-alpine
+    depends_on:
+      api: { condition: service_healthy }
+    ports: ["${HTTP_PORT:-80}:80"]
+    volumes:
+      - ./deploy/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    ulimits: { nofile: { soft: 65535, hard: 65535 } }
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/nginx-health"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+    labels: { logging: "hirex", service: "nginx" }
+    logging: *logging
+    restart: unless-stopped
+
+  # ------------------------------------------------------------------ metrics
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=${PROM_RETENTION:-15d}
+      - --web.enable-lifecycle
+    volumes:
+      - ./deploy/prometheus:/etc/prometheus:ro
+      - prometheus-data:/prometheus
+    ports: ["127.0.0.1:9090:9090"]
+    logging: *logging
+    restart: unless-stopped
+
+  nginx-exporter:
+    image: nginx/nginx-prometheus-exporter:1.4
+    command: ["--nginx.scrape-uri=http://nginx:8080/stub_status"]
+    depends_on: [nginx]
+    logging: *logging
+    restart: unless-stopped
+
+  # ------------------------------------------------------------------ logs
+  loki:
+    image: grafana/loki:3.5.0
+    command: ["-config.file=/etc/loki/loki.yml"]
+    volumes:
+      - ./deploy/loki/loki.yml:/etc/loki/loki.yml:ro
+      - loki-data:/loki
+    logging: *logging
+    restart: unless-stopped
+
+  alloy:
+    # ships every container's stdout (JSON logs) to Loki; replaces the retired Promtail
+    image: grafana/alloy:v1.10.0
+    command: ["run", "--server.http.listen-addr=0.0.0.0:12345", "--storage.path=/var/lib/alloy/data", "/etc/alloy/config.alloy"]
+    volumes:
+      - ./deploy/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on: [loki]
+    logging: *logging
+    restart: unless-stopped
+
+  # ------------------------------------------------------------------ dashboards
+  grafana:
+    image: grafana/grafana:12.1.0
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD in .env}
+      GF_SERVER_ROOT_URL: "%(protocol)s://%(domain)s/grafana/"
+      GF_SERVER_SERVE_FROM_SUB_PATH: "true"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/hirex-overview.json
+    volumes:
+      - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    depends_on: [prometheus, loki]
+    logging: *logging
+    restart: unless-stopped
+
+  # ------------------------------------------------------------------ optional: local database
+  mongo:
+    image: mongo:7.0
+    profiles: [local-db]
+    command: ["--wiredTigerCacheSizeGB", "1"]
+    volumes: [mongo-data:/data/db]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    logging: *logging
+    restart: unless-stopped
+
+  mongo-exporter:
+    image: percona/mongodb_exporter:0.44
+    profiles: [local-db]
+    command: ["--mongodb.uri=mongodb://mongo:27017", "--collect-all", "--compatible-mode"]
+    depends_on: [mongo]
+    logging: *logging
+    restart: unless-stopped
+
+  # ------------------------------------------------------------------ optional: self-hosted code runner
+  # The public ce.judge0.com is shared and rate-limited; for 1000 concurrent candidates run your own
+  # and set JUDGE0_URL=http://judge0:2358 (needs a Linux host with cgroup v1 or the judge0 cgroup v2 setup).
+  judge0:
+    image: judge0/judge0:1.13.1
+    profiles: [judge0]
+    privileged: true
+    env_file: [{ path: deploy/judge0/judge0.conf, required: false }]
+    depends_on: [judge0-db, judge0-redis]
+    logging: *logging
+    restart: unless-stopped
+
+  judge0-workers:
+    image: judge0/judge0:1.13.1
+    profiles: [judge0]
+    command: ["./scripts/workers"]
+    privileged: true
+    env_file: [{ path: deploy/judge0/judge0.conf, required: false }]
+    deploy:
+      replicas: ${JUDGE0_WORKERS:-2}
+    depends_on: [judge0-db, judge0-redis]
+    logging: *logging
+    restart: unless-stopped
+
+  judge0-db:
+    image: postgres:16-alpine
+    profiles: [judge0]
+    env_file: [{ path: deploy/judge0/judge0.conf, required: false }]
+    volumes: [judge0-db:/var/lib/postgresql/data]
+    logging: *logging
+    restart: unless-stopped
+
+  judge0-redis:
+    image: redis:7-alpine
+    profiles: [judge0]
+    command: ["sh", "-c", "redis-server --appendonly no --requirepass \"$$REDIS_PASSWORD\""]
+    env_file: [{ path: deploy/judge0/judge0.conf, required: false }]
+    logging: *logging
+    restart: unless-stopped
+
+volumes:
+  prometheus-data:
+  grafana-data:
+  loki-data:
+  mongo-data:
+  judge0-db:

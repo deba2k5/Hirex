@@ -3,9 +3,10 @@ import { ObjectId } from 'mongodb';
 import { getDb } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
-import { groqChat, groqEnabled, groqJson } from '../lib/groq.js';
-import { PUBLIC_GENERATED, testKey } from '../lib/codeKey.js';
+import { groqChat, groqEnabled } from '../lib/groq.js';
+import { ensureTests } from '../lib/codeTests.js';
 import { SUPPORTED, fixEscapes, normalizeOutput, runCode, withHarness } from '../lib/runner.js';
+import { log } from '../lib/logger.js';
 
 const router = express.Router();
 const ASSIST_LIMIT = 2000; // credits (~tokens) per question, as shown in the exam UI
@@ -35,62 +36,6 @@ async function ownedSession(db, req, sessionId) {
   const id = oid(sessionId);
   if (!id) return null;
   return db.collection('examSessions').findOne({ _id: id, userId: new ObjectId(req.userId) });
-}
-
-/* ----------------------------------------------------------------- generated hidden tests */
-
-/**
- * Hidden tests: Groq writes a reference solution + inputs; the reference is run to produce the expected outputs,
- * and is only trusted if it reproduces every example from the problem statement.
- */
-async function ensureTests(db, q) {
-  const key = testKey(q);
-  const cached = await db.collection('codeTests').findOne({ key });
-  if (cached) return cached.tests ?? [];
-  if (!groqEnabled()) return [];
-
-  const examples = (q.examples ?? []).map((e) => ({ input: fixEscapes(e.input), output: fixEscapes(e.output) }));
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      const ai = await groqJson(
-        'You write correct reference solutions and test inputs for programming problems. Reply with one JSON object only.',
-        `Problem: ${q.prompt}\n${q.description}\nInput format: ${q.inputFormat}\nOutput format: ${q.outputFormat}\n` +
-          `Constraints: ${(q.constraints ?? []).join('; ')}\nExamples:\n${examples.map((e, i) => `#${i + 1} input:\n${e.input}\noutput:\n${e.output}`).join('\n')}\n\n` +
-          `Return {"solution": "<complete Python 3 program reading stdin and printing stdout, correct and efficient>", "tests": ["<stdin text>", ...]} ` +
-          `with exactly 12 tests. Tests must follow the input format exactly, stay SMALL (n at most 30) so a brute-force check is possible, ` +
-          `and cover edge cases: minimum size, duplicates, all-equal values, unreachable or impossible cases, zeros, and one larger random case. ` +
-          `Use \\n for line breaks inside the JSON strings.`,
-        { maxTokens: 4000 },
-      );
-      const solution = String(ai.solution ?? '');
-      const inputs = (Array.isArray(ai.tests) ? ai.tests : []).map(String).filter((t) => t.trim()).slice(0, 14);
-      if (!solution || inputs.length < 3) continue;
-
-      // the reference must reproduce every example
-      let trusted = true;
-      for (const e of examples) {
-        const r = await runCode({ language: 'Python', code: solution, stdin: e.input });
-        if (!r.ok || normalizeOutput(r.stdout) !== normalizeOutput(e.output)) {
-          trusted = false;
-          break;
-        }
-      }
-      if (!trusted) continue;
-
-      const tests = [];
-      for (const input of inputs) {
-        const r = await runCode({ language: 'Python', code: solution, stdin: input.endsWith('\n') ? input : `${input}\n` });
-        if (r.ok && r.stdout.trim()) tests.push({ input, output: normalizeOutput(r.stdout), public: tests.length < PUBLIC_GENERATED });
-      }
-      if (tests.length >= 5) {
-        await db.collection('codeTests').updateOne({ key }, { $set: { key, prompt: q.prompt, tests, createdAt: new Date() } }, { upsert: true });
-        return tests;
-      }
-    } catch (err) {
-      console.error('Test generation failed:', err?.message ?? err);
-    }
-  }
-  return [];
 }
 
 /* ----------------------------------------------------------------- POST /api/code/run */
@@ -239,7 +184,7 @@ router.post('/assist', requireAuth, asyncHandler(async (req, res) => {
       { maxTokens: 700 },
     );
   } catch (err) {
-    console.error('Assistant failed:', err?.message ?? err);
+    log.warn('Assistant failed', { error: String(err?.message ?? err).slice(0, 300) });
     return res.status(502).json({ error: 'assistant_unavailable', detail: 'The assistant is unavailable right now.' });
   }
   // enforce "no full solutions": drop any fenced code block longer than 8 lines

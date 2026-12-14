@@ -1,0 +1,22 @@
+# Self-hosted Judge0 (docker compose --profile judge0). Copy to judge0.conf and set real passwords.
+# Then point the API at it in .env:  JUDGE0_URL=http://judge0:2358  and  JUDGE0_AUTH_TOKEN=<AUTHN_TOKEN below>
+
+# --- Judge0 server
+REDIS_HOST=judge0-redis
+REDIS_PASSWORD=change-me-redis
+POSTGRES_HOST=judge0-db
+POSTGRES_DB=judge0
+POSTGRES_USER=judge0
+POSTGRES_PASSWORD=change-me-postgres
+AUTHN_HEADER=X-Auth-Token
+AUTHN_TOKEN=change-me-long-random-token
+# sandbox limits (match what the app asks for: 4 s CPU, 256 MB)
+CPU_TIME_LIMIT=4
+MAX_CPU_TIME_LIMIT=10
+WALL_TIME_LIMIT=8
+MEMORY_LIMIT=256000
+MAX_QUEUE_SIZE=500
+# one worker process per core is a good start; scale judge0-workers replicas for more
+COUNT=4
+ENABLE_WAIT_RESULT=true
+ENABLE_BATCHED_SUBMISSIONS=true

@@ -31,6 +31,12 @@ const RESULT_TONE: Record<QuestionResult['result'], string> = {
   unanswered: 'border-white/15 bg-white/[.04] text-white/55',
 };
 
+/** Splits an interview answer into its spoken part and submitted code ("Code (Python):\n…"). */
+const splitCode = (answer: string) => {
+  const m = /(?:^|\n\n)Code \(([^)]*)\):\n([\s\S]*)$/.exec(answer);
+  return m ? { text: answer.slice(0, m.index).trim(), lang: m[1], code: m[2] } : { text: answer, lang: '', code: '' };
+};
+
 const barTone = (pct: number) => (pct >= 70 ? 'bg-volt' : pct >= 40 ? 'bg-signal-amber' : 'bg-signal-red');
 
 const Panel = ({ eyebrow, title, children, className = '' }: { eyebrow: string; title: string; children: React.ReactNode; className?: string }) => (
@@ -218,12 +224,22 @@ const ExamReport = ({ sessionId, onContinue }: { sessionId: string; onContinue: 
                       <p className="text-[15px] leading-relaxed text-ivory">{q.prompt}</p>
                       <p className="sx-mono mt-1.5 text-[11px] text-white/40">{q.topic} · {q.subtopic} · {q.score}/{q.maxScore} pts</p>
 
+                      {(() => {
+                        const parts = splitCode(q.answer);
+                        return parts.code ? (
+                          <pre className="sx-mono mt-4 max-h-80 overflow-auto rounded-xl border border-white/10 bg-ink-950/80 p-4 text-[12px] leading-5 text-white/80">
+                            <span className="mb-2 block text-[10px] uppercase tracking-[.18em] text-volt">{parts.lang || 'Code'}</span>{parts.code}
+                          </pre>
+                        ) : null;
+                      })()}
                       {q.transcript ? (
                         <div className="mt-4 rounded-xl border border-white/10 bg-ink-950/60 p-4">
                           <p className="sx-mono mb-2 flex items-center gap-2 text-[10px] uppercase tracking-[.18em] text-white/45"><Mic className="h-3 w-3 text-volt" />Transcript</p>
                           <p className="text-sm leading-relaxed text-white/75">“{q.transcript}”</p>
                         </div>
-                      ) : q.answer ? (
+                      ) : splitCode(q.answer).text ? (
+                        <p className="mt-3 text-sm text-white/70"><span className="text-white/40">Your answer — </span>{splitCode(q.answer).text}</p>
+                      ) : splitCode(q.answer).code ? null : q.answer ? (
                         <p className="mt-3 text-sm text-white/70"><span className="text-white/40">Your answer — </span>{q.answer}</p>
                       ) : (
                         <p className="mt-3 text-sm text-white/40">Not answered</p>
@@ -243,7 +259,11 @@ const ExamReport = ({ sessionId, onContinue }: { sessionId: string; onContinue: 
                         <p className="mt-2 text-sm text-volt/90"><span className="text-white/40">Expected — </span>{q.correctAnswer}</p>
                       )}
                     </div>
-                    <span className={`shrink-0 rounded-full border px-3 py-1 text-[11px] ${RESULT_TONE[q.result]}`}>{RESULT_LABEL[q.result]}</span>
+                    {typeof q.aiScore === 'number' ? (
+                      <span className={`shrink-0 rounded-full border px-3 py-1 text-[11px] tabular-nums ${q.aiScore >= 7 ? RESULT_TONE.correct : q.aiScore >= 4 ? RESULT_TONE.review : 'border-signal-red/40 bg-signal-red/10 text-signal-red'}`}>{q.aiScore}/10</span>
+                    ) : (
+                      <span className={`shrink-0 rounded-full border px-3 py-1 text-[11px] ${RESULT_TONE[q.result]}`}>{RESULT_LABEL[q.result]}</span>
+                    )}
                   </div>
                 </li>
               );

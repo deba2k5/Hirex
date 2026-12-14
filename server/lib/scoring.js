@@ -1,5 +1,6 @@
 // Server-side scoring. The browser never receives answer keys and never decides a score.
 import { groqEnabled, groqJson } from './groq.js';
+import { log } from './logger.js';
 
 /** Word-overlap similarity used for free-text answers (ported from the old client-side scorer). */
 export function similarity(userAnswer, expectedAnswer) {
@@ -62,7 +63,7 @@ export async function scoreResponse(db, session, question, answer) {
         const g = await gradeInterviewAnswer(question, text);
         if (g.score !== null) return (g.score / 10) * points;
       } catch (err) {
-        console.error('Interview grading failed, using similarity:', err?.message ?? err);
+        log.warn('Interview grading failed, using similarity', { error: String(err?.message ?? err).slice(0, 300) });
       }
     }
   }

@@ -1,0 +1,152 @@
+name: CI/CD
+
+on:
+  push:
+    branches: [main, redesign-luxe-ui]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: "24"
+  IMAGE: ghcr.io/${{ github.repository_owner }}/hirex
+
+jobs:
+  # ------------------------------------------------------------------ lint, types, build
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "${{ env.NODE_VERSION }}", cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - name: Lint
+        run: npm run lint
+      - name: Type-check
+        run: npx tsc --noEmit -p tsconfig.app.json
+      - name: Server syntax
+        run: for f in $(git ls-files 'server/**/*.js' 'api/*.js'); do node --check "$f"; done
+      - name: Build
+        run: npm run build
+      - uses: actions/upload-artifact@v4
+        with: { name: dist, path: dist, retention-days: 3 }
+
+  # ------------------------------------------------------------------ boot the API against a real MongoDB and load it
+  api-load:
+    needs: quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mongo:
+        image: mongo:7.0
+        ports: ["27017:27017"]
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand(\"ping\").ok'"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      MONGODB_URI: mongodb://localhost:27017
+      JWT_SECRET: ci-only-secret
+      ADMIN_EMAIL: ci-admin@example.test
+      ADMIN_PASSWORD: ci-admin-password
+      ENSURE_INDEXES: "true"
+      QUESTION_GENERATION: "off"
+      UV_THREADPOOL_SIZE: "16"
+      LOG_LEVEL: warn
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "${{ env.NODE_VERSION }}", cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - name: Seed companies and question pools
+        run: npm run seed
+      - name: Start API
+        run: |
+          node server/local.js > api.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS localhost:8787/api/ready && break; sleep 1; done
+      - name: Smoke + metrics endpoint
+        run: |
+          curl -fsS localhost:8787/api/health
+          curl -fsS localhost:8787/metrics | grep -q hirex_http_request_duration_seconds
+      - name: Load test (500 concurrent candidates, 60 s)
+        run: node loadtest/candidates.mjs --base http://localhost:8787 --vus 500 --duration 60 --ramp 15 --p95-max 1500 --err-max 1
+      - name: API log on failure
+        if: failure()
+        run: tail -n 200 api.log
+
+  # ------------------------------------------------------------------ validate infrastructure config
+  infra:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: docker compose config
+        run: |
+          cp .env.docker.example .env
+          docker compose config -q
+          docker compose --profile local-db --profile judge0 config -q
+      - name: Prometheus config and alert rules
+        run: |
+          docker run --rm -v "$PWD/deploy/prometheus:/etc/prometheus:ro" --entrypoint promtool prom/prometheus:v3.5.0 check config /etc/prometheus/prometheus.yml
+          docker run --rm -v "$PWD/deploy/prometheus:/etc/prometheus:ro" --entrypoint promtool prom/prometheus:v3.5.0 check rules /etc/prometheus/alerts.yml
+      - name: nginx config
+        run: docker run --rm --add-host api:127.0.0.1 -v "$PWD/deploy/nginx/nginx.conf:/etc/nginx/nginx.conf:ro" nginx:1.27-alpine nginx -t
+      - name: Grafana dashboard is up to date
+        run: |
+          python3 deploy/grafana/gen_dashboard.py
+          git diff --exit-code deploy/grafana/dashboards/
+
+  # ------------------------------------------------------------------ container image
+  image:
+    needs: [quality, infra]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        if: github.event_name != 'pull_request'
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=sha,format=short
+            type=ref,event=branch
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: runtime
+          push: ${{ github.event_name != 'pull_request' }}
+          load: ${{ github.event_name == 'pull_request' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Container boots and reports healthy
+        run: |
+          TAG="${{ fromJSON(steps.meta.outputs.json).tags[0] }}"
+          docker run -d --name hirex -p 8787:8787 -e MONGODB_URI=mongodb://127.0.0.1:1 -e JWT_SECRET=x "$TAG"
+          for i in $(seq 1 20); do curl -fsS localhost:8787/api/health && exit 0; sleep 1; done
+          docker logs hirex; exit 1
+      - name: Scan image for critical vulnerabilities
+        uses: aquasecurity/trivy-action@0.33.1
+        with:
+          image-ref: ${{ fromJSON(steps.meta.outputs.json).tags[0] }}
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: "0"

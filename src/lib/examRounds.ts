@@ -37,6 +37,23 @@ export async function fetchRoundQuestions(companyId: string, round: RoundName): 
   return questions;
 }
 
+/** This attempt's own question set (different every session; may take a moment when fresh questions are written). */
+export async function fetchSessionQuestions(sessionId: string, round: RoundName): Promise<QuestionBankRow[]> {
+  const { questions } = await apiGet<{ questions: QuestionBankRow[] }>(
+    `/api/exam/sessions/${encodeURIComponent(sessionId)}/questions?round=${encodeURIComponent(round)}`,
+  );
+  return questions;
+}
+
+/** Close an attempt the candidate walked out of, so the next start is a fresh session. Never throws. */
+export async function abandonSession(sessionId: string): Promise<void> {
+  try {
+    await apiPost(`/api/exam/sessions/${encodeURIComponent(sessionId)}/abandon`, {});
+  } catch {
+    /* leaving must always work */
+  }
+}
+
 /** MCQ: full points if exact match. Coding/behavioral: semantic-similarity partial credit, weighted by points. */
 export function scoreAnswer(question: QuestionBankRow, answer: string): number {
   if (!answer) return 0;

@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AnimatePresence, motion, useMotionValueEvent, useReducedMotion, useScroll, useTransform } from 'framer-motion';
 import { Menu, X } from 'lucide-react';
 import { BrandMark } from '../brand';
 import { EASE, Magnet, MaskLines, PillButton } from './primitives';
+import { FACE_BLEND, FACE_CONTOURS, FACE_H, FACE_IRIS, FACE_PITCH, FACE_PTS, FACE_TESS, FACE_W, FACE_YAW } from './faceScanData';
 
 interface Props {
   onCandidate: () => void;
@@ -132,197 +133,141 @@ export function SignalNav({ onCandidate, onRecruiter }: Props) {
 
 /* --------------------------------------------------------------------------- console */
 
-const smooth = (t: number) => { const c = Math.min(1, Math.max(0, t)); return c * c * (3 - 2 * c); };
-
-/** A point on a stylised 3D head. u: longitude (0 faces the camera), v: -1 crown … 1 chin. */
-function headPoint(u: number, v: number): [number, number, number] {
-  let w = Math.sqrt(Math.max(0, 1 - v * v));
-  if (v > 0.12) w *= 1 - 0.3 * smooth((v - 0.12) / 0.88); // jaw taper
-  const x = w * Math.sin(u);
-  let z = 0.9 * w * Math.cos(u);
-  const front = Math.exp(-(u * u) / 0.016);
-  z += 0.2 * front * Math.exp(-((v - 0.1) ** 2) / 0.028); // nose ridge
-  for (const s of [-1, 1]) z -= 0.05 * Math.exp(-((u - s * 0.42) ** 2) / 0.02 - ((v + 0.1) ** 2) / 0.006); // eye sockets
-  z += 0.035 * Math.exp(-((v + 0.25) ** 2) / 0.004) * Math.exp(-(u * u) / 0.5); // brow
-  z += 0.04 * Math.exp(-(u * u) / 0.05) * Math.exp(-((v - 0.45) ** 2) / 0.004); // lips
-  return [x, v * 1.3, z];
-}
-
-/** Wireframe polylines + landmarks, built once. */
-const HEAD = (() => {
-  const lines: [number, number, number][][] = [];
-  for (let i = 1; i < 18; i++) {
-    const v = -1 + (i / 18) * 2;
-    lines.push(Array.from({ length: 73 }, (_, k) => headPoint(-Math.PI + (k / 72) * Math.PI * 2, v)));
+const pathFor = (pairs: number[]) => {
+  let d = '';
+  for (let i = 0; i < pairs.length; i += 2) {
+    const a = pairs[i] * 2, b = pairs[i + 1] * 2;
+    d += `M${FACE_PTS[a]} ${FACE_PTS[a + 1]}L${FACE_PTS[b]} ${FACE_PTS[b + 1]}`;
   }
-  for (let j = 0; j < 22; j++) {
-    const u = -Math.PI + (j / 22) * Math.PI * 2;
-    lines.push(Array.from({ length: 41 }, (_, k) => headPoint(u, -1 + (k / 40) * 2)));
-  }
-  const L = (u: number, v: number) => headPoint(u, v);
-  const marks = {
-    eyeL: L(-0.42, -0.1), eyeR: L(0.42, -0.1), nose: L(0, 0.17), bridge: L(0, -0.08),
-    mouthL: L(-0.26, 0.45), mouthR: L(0.26, 0.45), mouthC: L(0, 0.47), chin: L(0, 0.93),
-    browL: L(-0.3, -0.27), browR: L(0.3, -0.27), nostL: L(-0.12, 0.24), nostR: L(0.12, 0.24),
-  };
-  const eyes = [-1, 1].map((s) => Array.from({ length: 17 }, (_, k) => {
-    const t = (k / 16) * Math.PI * 2;
-    return headPoint(s * 0.42 + 0.13 * Math.cos(t), -0.1 + 0.035 * Math.sin(t));
-  }));
-  const tip = marks.nose;
-  const axis: [number, number, number] = [tip[0], tip[1], tip[2] + 0.5];
-  return { lines, marks, eyes, axis };
+  return d;
+};
+const TESS_D = pathFor(FACE_TESS);
+const CONTOUR_D = pathFor(FACE_CONTOURS);
+const IRIS_D = pathFor(FACE_IRIS);
+const pt = (i: number) => [FACE_PTS[i * 2], FACE_PTS[i * 2 + 1]] as const;
+const DOTS = Array.from({ length: FACE_PTS.length / 2 }, (_, i) => pt(i));
+const BOX = (() => {
+  const xs = DOTS.map((p) => p[0]), ys = DOTS.map((p) => p[1]);
+  const pad = 8;
+  const x0 = Math.max(3, Math.min(...xs) - pad), y0 = Math.max(3, Math.min(...ys) - pad);
+  const x1 = Math.min(FACE_W - 3, Math.max(...xs) + pad), y1 = Math.min(FACE_H - 3, Math.max(...ys) + pad);
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
 })();
-
-const FEATURE_EDGES: [keyof typeof HEAD.marks, keyof typeof HEAD.marks][] = [
-  ['eyeL', 'bridge'], ['eyeR', 'bridge'], ['bridge', 'nose'], ['nose', 'nostL'], ['nose', 'nostR'],
-  ['nostL', 'mouthL'], ['nostR', 'mouthR'], ['mouthL', 'mouthC'], ['mouthC', 'mouthR'], ['mouthC', 'chin'],
-  ['browL', 'eyeL'], ['browR', 'eyeR'], ['browL', 'bridge'], ['browR', 'bridge'],
+/** Nose tip, eye corners, irises, mouth corners, chin, forehead. */
+const KEY_POINTS = [1, 33, 133, 362, 263, 468, 473, 61, 291, 152, 10];
+const blend = Object.fromEntries(FACE_BLEND) as Record<string, number>;
+/** Leader: landmark → elbow → edge; the chip sits on top of the leader at the edge. */
+const CALLOUTS = [
+  { at: 468, elbow: 70, y: 62, side: 'left' as const, label: 'Eye squint', value: blend.eyeSquintLeft },
+  { at: 61, elbow: 84, y: 226, side: 'left' as const, label: 'Mouth press', value: blend.mouthPressRight },
+  { at: 152, elbow: 198, y: 250, side: 'right' as const, label: 'Jaw open', value: blend.jawOpen },
 ];
+const EDGE = { left: 6, right: FACE_W - 6 };
+const EXPRESSION = [
+  { label: 'Eye squint', value: blend.eyeSquintLeft },
+  { label: 'Gaze up', value: blend.eyeLookUpLeft },
+  { label: 'Mouth press', value: blend.mouthPressRight },
+  { label: 'Brow down', value: blend.browDownLeft },
+];
+const pct = (v: number, max: number) => `${(v / max) * 100}%`;
 
-function FaceScanner({ onYaw }: { onYaw: (deg: number) => void }) {
-  const ref = useRef<HTMLCanvasElement>(null);
+function FaceScan({ jitter }: { jitter: number }) {
   const reduce = useReducedMotion();
-  const yawCb = useRef(onYaw);
-  yawCb.current = onYaw;
+  const loop = { duration: 6.5, repeat: Infinity, ease: 'linear' as const };
+  const c = 14; // bracket length
+  return (
+    <div className="absolute inset-0 flex items-center justify-center bg-ink-950">
+      <div className="relative w-full" style={{ aspectRatio: `${FACE_W} / ${FACE_H}` }}>
+        <svg viewBox={`0 0 ${FACE_W} ${FACE_H}`} className="absolute inset-0 h-full w-full" aria-hidden="true">
+          <defs>
+            <radialGradient id="fs-vig" cx="52%" cy="46%" r="62%">
+              <stop offset=".55" stopColor="#0a0a0c" stopOpacity="0" />
+              <stop offset="1" stopColor="#0a0a0c" stopOpacity=".95" />
+            </radialGradient>
+            <linearGradient id="fs-sweep" x1="0" x2="0" y1="0" y2="1">
+              <stop offset="0" stopColor="#c8ff2e" stopOpacity="0" />
+              <stop offset="1" stopColor="#c8ff2e" stopOpacity=".22" />
+            </linearGradient>
+            <clipPath id="fs-reveal">
+              {reduce ? (
+                <rect width={FACE_W} height={FACE_H} />
+              ) : (
+                <motion.rect width={FACE_W} initial={{ height: 0 }} animate={{ height: [0, FACE_H, FACE_H, FACE_H] }} transition={{ ...loop, times: [0, 0.45, 0.92, 1] }} />
+              )}
+            </clipPath>
+          </defs>
 
-  useEffect(() => {
-    const canvas = ref.current;
-    const ctx = canvas?.getContext('2d');
-    if (!canvas || !ctx) return;
-    let w = 0, h = 0, raf = 0, visible = true, lastReport = 0, yawDeg = 0;
+          <image href="/landing/face-scan.png" width={FACE_W} height={FACE_H} style={{ filter: 'grayscale(1) contrast(1.25) brightness(.58)' }} />
+          <rect width={FACE_W} height={FACE_H} fill="#c8ff2e" opacity=".035" />
+          <rect width={FACE_W} height={FACE_H} fill="url(#fs-vig)" />
 
-    function resize() {
-      const r = canvas!.getBoundingClientRect();
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
-      w = r.width; h = r.height;
-      canvas!.width = Math.round(w * dpr); canvas!.height = Math.round(h * dpr);
-      ctx!.setTransform(dpr, 0, 0, dpr, 0, 0);
-    }
+          {/* tessellation, revealed by the sweep */}
+          <motion.g
+            clipPath="url(#fs-reveal)"
+            animate={reduce ? undefined : { opacity: [1, 1, 1, 0] }}
+            transition={reduce ? undefined : { ...loop, times: [0, 0.45, 0.86, 1] }}
+          >
+            <path d={TESS_D} fill="none" stroke="#c8ff2e" strokeOpacity=".2" strokeWidth=".3" />
+            {DOTS.map(([x, y], i) => <circle key={i} cx={x} cy={y} r=".55" fill="#edeae3" opacity=".55" />)}
+          </motion.g>
 
-    function draw(t: number) {
-      const c = ctx!;
-      const yaw = 0.36 * Math.sin(t * 0.42) + 0.06 * Math.sin(t * 1.7);
-      const pitch = 0.07 * Math.sin(t * 0.55 + 1.2) - 0.05;
-      yawDeg = Math.round((yaw * 180) / Math.PI);
-      const cy0 = Math.cos(yaw), sy0 = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
-      const scale = Math.min(w * 0.29, h * 0.265);
-      const cx = w / 2, cy = h * 0.49;
-      const proj = ([x, y, z]: [number, number, number]): [number, number, number] => {
-        const x1 = x * cy0 + z * sy0, z1 = -x * sy0 + z * cy0;
-        const y2 = y * cp - z1 * sp, z2 = y * sp + z1 * cp;
-        const k = 3.4 / (3.4 - z2);
-        return [cx + x1 * scale * k, cy + y2 * scale * k, z2];
-      };
+          {/* contours + irises: always tracked */}
+          <path d={CONTOUR_D} fill="none" stroke="#c8ff2e" strokeOpacity=".85" strokeWidth=".7" strokeLinecap="round" />
+          <path d={IRIS_D} fill="none" stroke="#edeae3" strokeOpacity=".9" strokeWidth=".6" />
+          {KEY_POINTS.map((i) => {
+            const [x, y] = pt(i);
+            return (
+              <g key={i}>
+                <circle cx={x} cy={y} r="3.2" fill="#c8ff2e" opacity=".16" />
+                <circle cx={x} cy={y} r="1.3" fill="#c8ff2e" />
+              </g>
+            );
+          })}
 
-      // backdrop: graphite vignette + dot grid
-      c.clearRect(0, 0, w, h);
-      const bg = c.createRadialGradient(cx, cy, 0, cx, cy, Math.max(w, h) * 0.75);
-      bg.addColorStop(0, '#17181b'); bg.addColorStop(1, '#0a0a0c');
-      c.fillStyle = bg; c.fillRect(0, 0, w, h);
-      c.fillStyle = 'rgba(237,234,227,.05)';
-      for (let gx = 9; gx < w; gx += 18) for (let gy = 9; gy < h; gy += 18) c.fillRect(gx, gy, 1, 1);
+          {/* callout leaders */}
+          {CALLOUTS.map((co) => {
+            const [x, y] = pt(co.at);
+            return (
+              <g key={co.at}>
+                <polyline points={`${x},${y} ${co.elbow},${co.y} ${EDGE[co.side]},${co.y}`} fill="none" stroke="#c8ff2e" strokeOpacity=".75" strokeWidth=".5" />
+                <circle cx={EDGE[co.side]} cy={co.y} r="1" fill="#c8ff2e" />
+              </g>
+            );
+          })}
 
-      // soft glow behind the head
-      const glow = c.createRadialGradient(cx, cy, 0, cx, cy, scale * 1.5);
-      glow.addColorStop(0, 'rgba(200,255,46,.10)'); glow.addColorStop(1, 'rgba(200,255,46,0)');
-      c.fillStyle = glow; c.fillRect(0, 0, w, h);
+          {/* scan line */}
+          {!reduce && (
+            <motion.g animate={{ y: [0, FACE_H, FACE_H, FACE_H], opacity: [1, 1, 0, 0] }} transition={{ ...loop, times: [0, 0.45, 0.47, 1] }}>
+              <rect x="0" y="-40" width={FACE_W} height="40" fill="url(#fs-sweep)" />
+              <rect x="0" y="-.5" width={FACE_W} height="1" fill="#c8ff2e" opacity=".8" />
+            </motion.g>
+          )}
 
-      // wireframe, depth-shaded in 4 buckets
-      const buckets = [new Path2D(), new Path2D(), new Path2D(), new Path2D()];
-      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-      for (const line of HEAD.lines) {
-        let prev: [number, number, number] | null = null;
-        for (const p of line) {
-          const q = proj(p);
-          if (q[2] > -0.1) { minX = Math.min(minX, q[0]); maxX = Math.max(maxX, q[0]); minY = Math.min(minY, q[1]); maxY = Math.max(maxY, q[1]); }
-          if (prev && prev[2] > 0 && q[2] > 0) {
-            const b = Math.min(3, Math.floor(((prev[2] + q[2]) / 2 / 0.95) * 4));
-            buckets[b].moveTo(prev[0], prev[1]); buckets[b].lineTo(q[0], q[1]);
-          }
-          prev = q;
-        }
-      }
-      c.lineWidth = 0.7;
-      [0.07, 0.14, 0.24, 0.4].forEach((a, i) => { c.strokeStyle = `rgba(200,255,46,${a})`; c.stroke(buckets[i]); });
+          {/* tracking box */}
+          <g stroke="#c8ff2e" strokeWidth="1.1" fill="none" transform={`translate(${jitter * 0.6} ${-jitter * 0.4})`}>
+            <path d={`M${BOX.x} ${BOX.y + c}V${BOX.y}H${BOX.x + c} M${BOX.x + BOX.w - c} ${BOX.y}H${BOX.x + BOX.w}V${BOX.y + c} M${BOX.x} ${BOX.y + BOX.h - c}V${BOX.y + BOX.h}H${BOX.x + c} M${BOX.x + BOX.w - c} ${BOX.y + BOX.h}H${BOX.x + BOX.w}V${BOX.y + BOX.h - c}`} />
+          </g>
+        </svg>
 
-      // feature mesh + eye contours
-      const m = Object.fromEntries(Object.entries(HEAD.marks).map(([k, p]) => [k, proj(p)])) as Record<keyof typeof HEAD.marks, [number, number, number]>;
-      c.strokeStyle = 'rgba(237,234,227,.32)'; c.lineWidth = 0.7;
-      c.beginPath();
-      for (const [a, b] of FEATURE_EDGES) if (m[a][2] > 0 && m[b][2] > 0) { c.moveTo(m[a][0], m[a][1]); c.lineTo(m[b][0], m[b][1]); }
-      c.stroke();
-      c.strokeStyle = 'rgba(200,255,46,.75)'; c.lineWidth = 1;
-      for (const eye of HEAD.eyes) {
-        const pts = eye.map(proj);
-        if (pts.every((p) => p[2] > 0)) { c.beginPath(); pts.forEach((p, i) => (i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.stroke(); }
-      }
-      for (const [k, p] of Object.entries(m)) {
-        if (p[2] <= 0) continue;
-        const key = k === 'eyeL' || k === 'eyeR' || k === 'nose' || k === 'chin';
-        if (key) { c.fillStyle = 'rgba(200,255,46,.18)'; c.beginPath(); c.arc(p[0], p[1], 4.5, 0, Math.PI * 2); c.fill(); }
-        c.fillStyle = key ? '#c8ff2e' : 'rgba(237,234,227,.85)';
-        c.beginPath(); c.arc(p[0], p[1], key ? 1.8 : 1.3, 0, Math.PI * 2); c.fill();
-      }
-
-      // head-pose axis out of the nose
-      const a0 = m.nose, a1 = proj(HEAD.axis);
-      c.strokeStyle = '#c8ff2e'; c.lineWidth = 1.2;
-      c.beginPath(); c.moveTo(a0[0], a0[1]); c.lineTo(a1[0], a1[1]); c.stroke();
-      c.fillStyle = '#c8ff2e'; c.beginPath(); c.arc(a1[0], a1[1], 2, 0, Math.PI * 2); c.fill();
-
-      // tracking box
-      const pad = 12;
-      const bx = minX - pad, by = minY - pad, bw = maxX - minX + pad * 2, bh = maxY - minY + pad * 2;
-      const len = 14;
-      c.strokeStyle = '#c8ff2e'; c.lineWidth = 1.5;
-      c.beginPath();
-      c.moveTo(bx, by + len); c.lineTo(bx, by); c.lineTo(bx + len, by);
-      c.moveTo(bx + bw - len, by); c.lineTo(bx + bw, by); c.lineTo(bx + bw, by + len);
-      c.moveTo(bx, by + bh - len); c.lineTo(bx, by + bh); c.lineTo(bx + len, by + bh);
-      c.moveTo(bx + bw - len, by + bh); c.lineTo(bx + bw, by + bh); c.lineTo(bx + bw, by + bh - len);
-      c.stroke();
-      c.font = '600 9px "JetBrains Mono", ui-monospace, monospace';
-      const label = 'FACE 0.98';
-      const lw = c.measureText(label).width + 10;
-      c.fillStyle = '#c8ff2e'; c.fillRect(bx, by - 17, lw, 14);
-      c.fillStyle = '#0a0a0c'; c.fillText(label, bx + 5, by - 7);
-
-      // scan sweep, clipped to the box
-      if (!reduce) {
-        const sy = by + ((t * 0.32) % 1) * bh;
-        c.save();
-        c.beginPath(); c.rect(bx, by, bw, bh); c.clip();
-        const band = c.createLinearGradient(0, sy - 36, 0, sy);
-        band.addColorStop(0, 'rgba(200,255,46,0)'); band.addColorStop(1, 'rgba(200,255,46,.13)');
-        c.fillStyle = band; c.fillRect(bx, sy - 36, bw, 36);
-        c.fillStyle = 'rgba(200,255,46,.55)'; c.fillRect(bx, sy, bw, 1);
-        c.restore();
-      }
-    }
-
-    function loop(now: number) {
-      raf = 0;
-      if (!visible) return;
-      draw(now / 1000);
-      if (now - lastReport > 250) { lastReport = now; yawCb.current(yawDeg); }
-      raf = requestAnimationFrame(loop);
-    }
-
-    resize();
-    const ro = new ResizeObserver(() => { resize(); if (reduce) draw(0); });
-    ro.observe(canvas);
-    const io = new IntersectionObserver(([entry]) => {
-      visible = entry.isIntersecting;
-      if (visible && !reduce && !raf) raf = requestAnimationFrame(loop);
-    });
-    io.observe(canvas);
-    if (reduce) draw(0);
-    else raf = requestAnimationFrame(loop);
-    return () => { cancelAnimationFrame(raf); ro.disconnect(); io.disconnect(); };
-  }, [reduce]);
-
-  return <canvas ref={ref} className="absolute inset-0 h-full w-full" aria-hidden="true" />;
+        {/* HTML labels positioned in image space */}
+        <span
+          className="sx-mono absolute bg-volt px-1.5 py-px text-[.56rem] font-semibold uppercase tracking-[.1em] text-ink-950"
+          style={{ left: `${(BOX.x / FACE_W) * 100}%`, top: `${(BOX.y / FACE_H) * 100}%`, transform: 'translateY(-100%)' }}
+        >
+          Face 0.98
+        </span>
+        {CALLOUTS.map((co) => (
+          <span
+            key={co.at}
+            className="sx-mono absolute whitespace-nowrap rounded-md border border-volt/30 bg-black/70 px-1.5 py-0.5 text-[.56rem] uppercase tracking-[.1em] text-white/75 backdrop-blur"
+            style={{ left: `${(EDGE[co.side] / FACE_W) * 100}%`, top: `${(co.y / FACE_H) * 100}%`, transform: co.side === 'left' ? 'translate(0, calc(-100% - 3px))' : 'translate(-100%, calc(-100% - 3px))' }}
+          >
+            {co.label} <span className="text-volt">{co.value.toFixed(2)}</span>
+          </span>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 function Sparkline({ data }: { data: number[] }) {
@@ -349,12 +294,12 @@ function Sparkline({ data }: { data: number[] }) {
 const EVENTS = [
   { t: 'Session started · camera + screen', tone: 'ok' },
   { t: 'Identity matched · 0.31 distance', tone: 'ok' },
-  { t: 'Q14 answered · 38s', tone: 'ok' },
+  { t: 'Expression neutral · steady', tone: 'ok' },
   { t: 'Gaze away 3.1s', tone: 'warn' },
   { t: 'Coding · 5/5 public tests', tone: 'ok' },
   { t: 'Tab focus lost · logged', tone: 'warn' },
   { t: 'Voice answer graded · 8/10', tone: 'ok' },
-  { t: 'Single face · steady', tone: 'ok' },
+  { t: 'Single face · 478 landmarks', tone: 'ok' },
 ] as const;
 
 type LogItem = { id: number; t: string; tone: 'ok' | 'warn'; at: string };
@@ -370,13 +315,13 @@ function initialConsole() {
     history.push(score);
     log.unshift({ id: tick, t: e.t, tone: e.tone, at: clockAt(tick) });
   }
-  return { tick: 24, score, history, log: log.slice(0, 4) };
+  return { tick: 24, score, history, log: log.slice(0, 3) };
 }
 
 function IntegrityConsole() {
   const reduce = useReducedMotion();
   const [state, setState] = useState(initialConsole);
-  const [yaw, setYaw] = useState(0);
+  const [jitter, setJitter] = useState(0);
 
   useEffect(() => {
     if (reduce) return;
@@ -388,21 +333,18 @@ function IntegrityConsole() {
           tick: s.tick + 1,
           score,
           history: [...s.history.slice(-23), score],
-          log: [{ id: s.tick, t: e.t, tone: e.tone, at: clockAt(s.tick) }, ...s.log].slice(0, 4),
+          log: [{ id: s.tick, t: e.t, tone: e.tone, at: clockAt(s.tick) }, ...s.log].slice(0, 3),
         };
       });
-    }, 2200);
-    return () => window.clearInterval(id);
+    }, 2400);
+    const jt = window.setInterval(() => setJitter(Math.round((Math.random() * 2 - 1) * 10) / 10), 700);
+    return () => { window.clearInterval(id); window.clearInterval(jt); };
   }, [reduce]);
 
-  const offAxis = Math.abs(yaw) > 16;
   const review = state.log[0]?.tone === 'warn';
-  const gaze = Math.max(62, 100 - Math.round(Math.abs(yaw) * 1.4));
-  const signals = [
-    { label: 'Face presence', value: '1 face', pct: 100 },
-    { label: 'Gaze on screen', value: `${gaze}%`, pct: gaze },
-    { label: 'Identity match', value: '0.31 dist', pct: 84 },
-  ];
+  const yaw = FACE_YAW + Math.round(jitter);
+  const pitch = FACE_PITCH - Math.round(jitter * 0.6);
+  const signed = (n: number) => `${n >= 0 ? '+' : '−'}${String(Math.abs(n)).padStart(2, '0')}°`;
 
   return (
     <div className="relative">
@@ -426,21 +368,22 @@ function IntegrityConsole() {
 
         <div className="grid gap-px bg-white/[.06] sm:grid-cols-[1.12fr_1fr]">
           {/* camera */}
-          <div className="relative min-h-[280px] overflow-hidden bg-ink-950">
-            <FaceScanner onYaw={setYaw} />
-            <div className="sx-mono pointer-events-none absolute left-3 top-3 flex items-center gap-1.5 text-[.6rem] uppercase tracking-[.16em] text-white/45">
-              <span className="h-1.5 w-1.5 rounded-full bg-signal-red" />Cam 01 · 720p
+          <div className="relative min-h-[340px] overflow-hidden">
+            <FaceScan jitter={reduce ? 0 : jitter} />
+            <div className="sx-mono pointer-events-none absolute left-3 top-3 flex items-center gap-1.5 text-[.58rem] uppercase tracking-[.16em] text-white/55">
+              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-signal-red" />Rec · Cam 01
             </div>
-            <div className="sx-mono pointer-events-none absolute right-3 top-3 text-[.6rem] uppercase tracking-[.16em] text-white/35">468 pts</div>
-            <div className="pointer-events-none absolute inset-x-3 bottom-3 grid grid-cols-3 divide-x divide-white/10 overflow-hidden rounded-xl border border-white/10 bg-black/60 backdrop-blur-md">
+            <div className="sx-mono pointer-events-none absolute right-3 top-3 text-[.58rem] uppercase tracking-[.16em] text-white/40">Mesh 468 + iris 10</div>
+            <div className="pointer-events-none absolute inset-x-3 bottom-3 grid grid-cols-4 divide-x divide-white/10 overflow-hidden rounded-xl border border-white/10 bg-black/65 backdrop-blur-md">
               {[
-                { k: 'Faces', v: '1', warn: false },
-                { k: 'Yaw', v: `${yaw >= 0 ? '+' : '−'}${String(Math.abs(yaw)).padStart(2, '0')}°`, warn: offAxis },
-                { k: 'Screen', v: 'Live', warn: false },
+                { k: 'Faces', v: '1' },
+                { k: 'Yaw', v: signed(yaw) },
+                { k: 'Pitch', v: signed(pitch) },
+                { k: 'Points', v: String(FACE_PTS.length / 2) },
               ].map((x) => (
-                <div key={x.k} className="px-2.5 py-1.5">
-                  <p className="sx-mono text-[.55rem] uppercase tracking-[.18em] text-white/40">{x.k}</p>
-                  <p className={`sx-mono text-[.78rem] tabular-nums transition-colors ${x.warn ? 'text-signal-amber' : 'text-ivory'}`}>{x.v}</p>
+                <div key={x.k} className="px-2 py-1.5">
+                  <p className="sx-mono text-[.5rem] uppercase tracking-[.18em] text-white/40">{x.k}</p>
+                  <p className="sx-mono text-[.72rem] tabular-nums text-ivory">{x.v}</p>
                 </div>
               ))}
             </div>
@@ -462,18 +405,23 @@ function IntegrityConsole() {
               <div className="mb-1"><Sparkline data={state.history} /></div>
             </div>
 
-            <div className="mt-5 space-y-3">
-              {signals.map((s) => (
-                <div key={s.label}>
-                  <div className="sx-mono flex justify-between text-[.6rem] uppercase tracking-[.14em]">
-                    <span className="text-white/45">{s.label}</span>
-                    <span className="tabular-nums text-white/80">{s.value}</span>
+            <div className="mt-5 flex items-center justify-between border-t border-white/[.07] pt-4">
+              <p className="sx-eyebrow">Expression</p>
+              <span className="sx-mono text-[.58rem] uppercase tracking-[.14em] text-white/30">52 blendshapes</span>
+            </div>
+            <div className="mt-3 space-y-2.5">
+              {EXPRESSION.map((s, i) => {
+                const v = Math.max(0, s.value + (reduce ? 0 : ((jitter * (i % 2 ? -1 : 1)) / 50)));
+                return (
+                  <div key={s.label} className="grid grid-cols-[5.6rem_1fr_2.2rem] items-center gap-3">
+                    <span className="sx-mono text-[.58rem] uppercase tracking-[.12em] text-white/50">{s.label}</span>
+                    <div className="h-[3px] overflow-hidden rounded-full bg-white/[.07]">
+                      <motion.div className="h-full rounded-full bg-volt" animate={{ width: pct(v, 0.5) }} transition={{ duration: 0.6, ease: EASE }} />
+                    </div>
+                    <span className="sx-mono text-right text-[.66rem] tabular-nums text-white/80">{v.toFixed(2)}</span>
                   </div>
-                  <div className="mt-1.5 h-[3px] overflow-hidden rounded-full bg-white/[.07]">
-                    <motion.div className="h-full rounded-full bg-volt" animate={{ width: `${s.pct}%` }} transition={{ duration: 0.6, ease: EASE }} />
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
 
             <div className="mt-5 flex items-center justify-between border-t border-white/[.07] pt-4">
@@ -487,7 +435,7 @@ function IntegrityConsole() {
                     key={e.id}
                     layout
                     initial={{ opacity: 0, y: -8 }}
-                    animate={{ opacity: 1 - i * 0.18, y: 0 }}
+                    animate={{ opacity: 1 - i * 0.22, y: 0 }}
                     exit={{ opacity: 0 }}
                     transition={{ duration: 0.45, ease: EASE }}
                     className="grid grid-cols-[auto_auto_1fr] items-center gap-2.5 text-[.76rem] leading-snug"

@@ -6,7 +6,7 @@ import { AlertTriangle } from 'lucide-react';
 import { apiGet, apiPost } from '@/lib/api';
 import { loadFaceLandmarker, detectFrame } from '@/lib/faceMesh';
 import { createStrikeTracker, createViolationPolicy, type ConfirmedViolation } from '@/utils/proctorEngine';
-import { fetchRoundQuestions, submitRoundResponses, recordRoundScore, scoreAnswer, type QuestionBankRow, type RoundName } from '@/lib/examRounds';
+import { abandonSession, fetchSessionQuestions, submitRoundResponses, recordRoundScore, scoreAnswer, type QuestionBankRow, type RoundName } from '@/lib/examRounds';
 import RoundView from './RoundView';
 import EnglishCommunicationView from './EnglishCommunicationView';
 import CodingRoundView from './CodingRoundView';
@@ -103,6 +103,7 @@ const ExamRunner = ({ sessionId, onExamComplete }: ExamRunnerProps) => {
   const [durations, setDurations] = useState<CompanyDurations | null>(null);
   const [questions, setQuestions] = useState<QuestionBankRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [questionsReady, setQuestionsReady] = useState(false);
   const [initError, setInitError] = useState('');
   const [ended, setEnded] = useState<'submitted' | 'auto_submitted' | null>(null);
   const [liveViolations, setLiveViolations] = useState<ConfirmedViolation[]>([]);
@@ -257,10 +258,33 @@ const ExamRunner = ({ sessionId, onExamComplete }: ExamRunnerProps) => {
   // Fetch this round's questions whenever currentRound changes.
   useEffect(() => {
     if (!session?.companyId || !session.currentRound) return;
-    fetchRoundQuestions(session.companyId, session.currentRound)
-      .then(setQuestions)
-      .catch((err) => setInitError(err instanceof Error ? err.message : 'Unable to load the questions for this section.'));
-  }, [session?.companyId, session?.currentRound]);
+    // the voice interview writes its own questions as it goes
+    if (session.currentRound === 'technical_interview') {
+      setQuestions([]);
+      setQuestionsReady(true);
+      return;
+    }
+    let cancelled = false;
+    setQuestionsReady(false);
+    fetchSessionQuestions(sessionId, session.currentRound)
+      .then((rows) => {
+        if (cancelled) return;
+        setQuestions(rows);
+        setQuestionsReady(true);
+      })
+      .catch((err) => !cancelled && setInitError(err instanceof Error ? err.message : 'Unable to load the questions for this section.'));
+    return () => {
+      cancelled = true;
+    };
+  }, [sessionId, session?.companyId, session?.currentRound]);
+
+  // Leaving mid-attempt closes the session: coming back starts a new one with new questions and fresh AI credits.
+  const exitExam = () => {
+    endedRef.current = true;
+    stopEverything();
+    void abandonSession(sessionId);
+    onExamComplete();
+  };
 
   const handleRoundSubmit = async (round: RoundName, result: { score: number; pct: number; answers: Record<string, string>; questionScores?: Record<string, number> }) => {
     await submitRoundResponses(
@@ -302,7 +326,7 @@ const ExamRunner = ({ sessionId, onExamComplete }: ExamRunnerProps) => {
             <CardDescription className="text-red-300">{initError}</CardDescription>
           </CardHeader>
           <CardContent>
-            <Button onClick={onExamComplete} className="w-full lx-btn-gold">Back to your assessments</Button>
+            <Button onClick={exitExam} className="w-full lx-btn-gold">Back to your assessments</Button>
           </CardContent>
         </Card>
       </div>
@@ -316,17 +340,29 @@ const ExamRunner = ({ sessionId, onExamComplete }: ExamRunnerProps) => {
           <CardHeader><CardTitle className="text-white">Proctored Exam</CardTitle><CardDescription className="text-white/75">Camera and screen sharing are required for proctoring. You can exit the exam at any time.</CardDescription></CardHeader>
           <CardContent className="space-y-4">
             <Button onClick={startSecureExam} className="w-full lx-btn-gold">Enable camera and screen sharing</Button>
-            <Button onClick={onExamComplete} variant="outline" className="w-full border-white/15 text-white/75">Exit</Button>
+            <Button onClick={exitExam} variant="outline" className="w-full border-white/15 text-white/75">Exit</Button>
           </CardContent>
         </Card>
       </div>
     );
   }
 
-  if (loading || !session?.currentRound || !durations) {
+  if (loading || !session?.currentRound || !durations || !questionsReady) {
+    const preparing = !loading && Boolean(session?.currentRound) && !questionsReady;
     return (
-      <div className="hirex-app-shell min-h-screen flex items-center justify-center">
-        <p className="text-white">Loading your exam...</p>
+      <div className="hirex-app-shell min-h-screen flex items-center justify-center p-6">
+        <div className="w-full max-w-md text-center">
+          <div className="mx-auto mb-6 h-12 w-12 animate-spin rounded-full border-2 border-white/10 border-t-volt" />
+          <p className="sx-eyebrow text-volt">{preparing ? 'Fresh attempt' : 'Proctored exam'}</p>
+          <h2 className="mt-2 text-2xl text-ivory">{preparing ? 'Preparing your question set' : 'Loading your exam'}</h2>
+          {preparing && (
+            <p className="mt-3 text-sm leading-6 text-white/60">
+              Every attempt gets its own questions. If you have already seen most of this section, new ones are being
+              written and checked for you. This can take up to a minute.
+            </p>
+          )}
+          <Button onClick={exitExam} variant="outline" className="mt-8 border-white/15 text-white/70">Exit</Button>
+        </div>
       </div>
     );
   }
@@ -350,13 +386,21 @@ const ExamRunner = ({ sessionId, onExamComplete }: ExamRunnerProps) => {
         ? durations.personalDurationMin
         : durations.hrDurationMin;
 
+  // the voice interview lays out its own camera tile, title and end control
+  const isInterview = session.currentRound === 'technical_interview';
   return (
     <div className="hirex-app-shell relative min-h-screen">
-      <video ref={videoRef} autoPlay muted playsInline className="fixed bottom-4 right-4 w-40 h-32 object-cover rounded-lg border border-white/15 z-50" />
-      <Button onClick={() => { stopEverything(); onExamComplete(); }} className="fixed bottom-4 left-4 z-50 bg-red-700 hover:bg-red-800 text-white">Exit exam</Button>
+      <video
+        ref={videoRef}
+        autoPlay
+        muted
+        playsInline
+        className={isInterview ? 'pointer-events-none fixed bottom-0 right-0 z-0 h-px w-px opacity-0' : 'fixed bottom-4 right-4 w-40 h-32 object-cover rounded-lg border border-white/15 z-50'}
+      />
+      {!isInterview && <Button onClick={exitExam} className="fixed bottom-4 left-4 z-50 bg-red-700 hover:bg-red-800 text-white">Exit exam</Button>}
 
       {liveViolations.length > 0 && (
-        <div className="fixed top-4 right-4 z-50 space-y-1 max-w-xs">
+        <div className={`fixed right-4 z-50 max-w-xs space-y-1 ${isInterview ? 'top-[4.6rem]' : 'top-4'}`}>
           {liveViolations.slice(-3).map((v, i) => (
             <div key={i} className="bg-red-900/80 border border-red-500/50 rounded-lg p-2 flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 text-red-400 shrink-0" />
@@ -366,7 +410,7 @@ const ExamRunner = ({ sessionId, onExamComplete }: ExamRunnerProps) => {
         </div>
       )}
 
-      <Badge className="fixed top-4 left-4 z-50 bg-white/[.06] text-white">{session.currentRound === 'english' ? 'English Communication Round' : ROUND_TITLES[session.currentRound]}</Badge>
+      {!isInterview && <Badge className="fixed top-4 left-4 z-50 bg-white/[.06] text-white">{session.currentRound === 'english' ? 'English Communication Round' : ROUND_TITLES[session.currentRound]}</Badge>}
 
       {session.currentRound === 'english' ? (
         <EnglishCommunicationView
@@ -395,6 +439,8 @@ const ExamRunner = ({ sessionId, onExamComplete }: ExamRunnerProps) => {
           durationMin={durationMin}
           questions={questions}
           onQuestionsUpdate={setQuestions}
+          cameraStream={streamRef.current}
+          onExit={exitExam}
           onSubmit={(result) => handleRoundSubmit('technical_interview', result)}
         />
       ) : <RoundView

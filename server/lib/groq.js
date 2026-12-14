@@ -1,21 +1,44 @@
 // Thin Groq client (OpenAI-compatible API): chat completions for CV parsing / question writing / grading,
 // and Whisper for speech-to-text. The key comes from GROQ_API_KEY and never reaches the browser.
+import { groqDuration, groqRateLimited } from './metrics.js';
+
 const BASE = 'https://api.groq.com/openai/v1';
 const CHAT_MODELS = ['openai/gpt-oss-120b', 'openai/gpt-oss-20b'];
 const STT_MODEL = 'whisper-large-v3-turbo';
 
 export const groqEnabled = () => Boolean(process.env.GROQ_API_KEY);
 
-async function post(path, init) {
-  const res = await fetch(`${BASE}${path}`, {
-    ...init,
-    headers: { authorization: `Bearer ${process.env.GROQ_API_KEY}`, ...(init.headers ?? {}) },
-  });
-  if (!res.ok) {
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function post(path, init, opts) {
+  const end = groqDuration.startTimer({ endpoint: path.split('/').pop() });
+  try {
+    const out = await postRaw(path, init, opts);
+    end({ outcome: 'ok' });
+    return out;
+  } catch (err) {
+    end({ outcome: /Groq 429/.test(err?.message) ? 'rate_limited' : 'error' });
+    throw err;
+  }
+}
+
+async function postRaw(path, init, { retries = 3 } = {}) {
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch(`${BASE}${path}`, {
+      ...init,
+      headers: { authorization: `Bearer ${process.env.GROQ_API_KEY}`, ...(init.headers ?? {}) },
+    });
+    if (res.ok) return res.json();
     const detail = (await res.text().catch(() => '')).slice(0, 300);
+    // rate limited (tokens per minute): wait as long as Groq asks, then try again
+    if (res.status === 429) groqRateLimited.inc();
+    if (res.status === 429 && attempt < retries) {
+      const hinted = Number(res.headers.get('retry-after')) || Number(/try again in ([\d.]+)s/i.exec(detail)?.[1]);
+      await sleep(Math.min(25_000, Math.max(1_500, (hinted || 4) * 1000 + 400)));
+      continue;
+    }
     throw new Error(`Groq ${res.status}: ${detail}`);
   }
-  return res.json();
 }
 
 /**

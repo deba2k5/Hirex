@@ -1,0 +1,112 @@
+groups:
+  - name: hirex-availability
+    rules:
+      - alert: ApiReplicaDown
+        expr: up{job="hirex-api"} == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "API replica {{ $labels.instance }} is not answering scrapes"
+      - alert: AllApiReplicasDown
+        expr: count(up{job="hirex-api"} == 1) == 0 or absent(up{job="hirex-api"})
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "No API replica is up: candidates cannot take exams"
+      - alert: HighErrorRate
+        expr: |
+          sum(rate(hirex_http_request_duration_seconds_count{status_code=~"5.."}[5m]))
+            / clamp_min(sum(rate(hirex_http_request_duration_seconds_count[5m])), 1e-9) > 0.02
+        for: 3m
+        labels: { severity: critical }
+        annotations:
+          summary: "More than 2% of API requests are failing (5xx)"
+      - alert: SlowApi
+        expr: |
+          histogram_quantile(0.95, sum by (le) (rate(hirex_http_request_duration_seconds_bucket{route!~".*(questions|interview|cv|judge|assist).*"}[5m]))) > 1.5
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "API p95 latency above 1.5 s (non-AI routes)"
+      - alert: EventLoopBlocked
+        expr: max(hirex_nodejs_eventloop_lag_p99_seconds) > 0.25
+        for: 2m
+        labels: { severity: warning }
+        annotations:
+          summary: "A replica's event loop lags over 250 ms: add replicas or find the blocking work"
+      - alert: HighMemory
+        expr: max(hirex_process_resident_memory_bytes) > 900 * 1024 * 1024
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "A replica uses over 900 MB of memory (limit 1 GB)"
+      - alert: TooManyRequestsRejected
+        expr: sum(rate(hirex_http_request_duration_seconds_count{status_code="429"}[5m])) > 5
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "Requests are being rate limited (429)"
+
+  - name: hirex-dependencies
+    rules:
+      - alert: DatabasePoolSaturated
+        expr: max(hirex_mongo_pool_checked_out) >= 55
+        for: 2m
+        labels: { severity: warning }
+        annotations:
+          summary: "A replica is using almost all of its MongoDB connections"
+      - alert: DatabaseErrors
+        expr: sum(rate(hirex_mongo_command_failures_total[5m])) > 0.5
+        for: 3m
+        labels: { severity: critical }
+        annotations:
+          summary: "MongoDB commands are failing"
+      - alert: GroqRateLimited
+        expr: 60 * sum(rate(hirex_groq_rate_limited_total[5m])) > 10
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "Groq is rate limiting the AI features (>10/min): interview and question writing slow down"
+      - alert: GroqFailing
+        expr: |
+          sum(rate(hirex_groq_request_duration_seconds_count{outcome!="ok"}[10m]))
+            / clamp_min(sum(rate(hirex_groq_request_duration_seconds_count[10m])), 1e-9) > 0.2
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "Over 20% of Groq calls fail after retries"
+      - alert: CodeRunnerFailing
+        expr: |
+          sum(rate(hirex_judge0_run_duration_seconds_count{outcome="error"}[10m]))
+            / clamp_min(sum(rate(hirex_judge0_run_duration_seconds_count[10m])), 1e-9) > 0.1
+        for: 5m
+        labels: { severity: critical }
+        annotations:
+          summary: "Over 10% of code runs cannot reach Judge0"
+      - alert: CodeRunnerSlow
+        expr: histogram_quantile(0.95, sum by (le) (rate(hirex_judge0_run_duration_seconds_bucket[10m]))) > 10
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "Judge0 p95 above 10 s: consider the self-hosted runner profile"
+      - alert: QuestionGenerationBacklog
+        expr: max(hirex_question_generation_queue) >= 4
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "Fresh-question writing is backed up"
+
+  - name: hirex-integrity
+    rules:
+      - alert: ViolationSpike
+        expr: 60 * sum(rate(hirex_proctor_violations_total{severity="critical"}[5m])) > 30
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "Unusual rate of critical proctoring flags (e.g. screen sharing stopped)"
+      - alert: LoginFailureSpike
+        expr: 60 * sum(rate(hirex_auth_events_total{event=~".*failed"}[5m])) > 60
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "Many failed logins: possible credential stuffing"

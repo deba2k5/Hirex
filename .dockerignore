@@ -1,0 +1,21 @@
+# never ship secrets or local state into the image
+.env
+.env.*
+!.env.docker.example
+.vercel
+.git
+.github
+node_modules
+dist
+dist-ssr
+coverage
+*.log
+logs
+deploy
+loadtest
+docs
+.vscode
+.idea
+.claude
+Dockerfile
+docker-compose*.yml

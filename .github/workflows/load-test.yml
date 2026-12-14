@@ -1,0 +1,42 @@
+name: Load test (manual)
+
+# Run k6 against a deployed environment, e.g. a staging stack started with docker compose.
+# Never point this at production during a live hiring drive.
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: "Target, e.g. https://staging.example.com"
+        required: true
+      vus:
+        description: "Concurrent candidates"
+        default: "1000"
+      duration:
+        description: "Steady-state duration"
+        default: "5m"
+      section:
+        description: "Section to exercise"
+        default: "aptitude"
+
+permissions:
+  contents: read
+
+jobs:
+  k6:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: grafana/setup-k6-action@v1
+      - name: Run k6
+        run: |
+          k6 run \
+            -e BASE_URL="${{ inputs.base_url }}" \
+            -e VUS="${{ inputs.vus }}" \
+            -e DURATION="${{ inputs.duration }}" \
+            -e SECTION="${{ inputs.section }}" \
+            --summary-export=k6-summary.json \
+            loadtest/k6-exam.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: k6-summary, path: k6-summary.json }

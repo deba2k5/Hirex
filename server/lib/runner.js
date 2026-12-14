@@ -1,4 +1,6 @@
 // Runs untrusted code on the public Judge0 CE service (no local execution, so nothing runs on our servers).
+import { judgeDuration } from './metrics.js';
+
 const BASE = process.env.JUDGE0_URL || 'https://ce.judge0.com';
 
 // Judge0 CE language ids
@@ -28,12 +30,25 @@ const unb64 = (t) => (t ? Buffer.from(t, 'base64').toString('utf8') : '');
  * @returns {Promise<{ok:boolean, status:string, stdout:string, stderr:string, compile:string, timeMs:number|null}>}
  *  ok = the program compiled and exited normally.
  */
-export async function runCode({ language, code, stdin = '', timeLimit = 4 }) {
+export async function runCode(args) {
+  const end = judgeDuration.startTimer({ language: args.language });
+  try {
+    const r = await runCodeRaw(args);
+    end({ outcome: r.ok ? 'ok' : /compil/i.test(r.status) ? 'compile_error' : 'runtime_error' });
+    return r;
+  } catch (err) {
+    end({ outcome: 'error' });
+    throw err;
+  }
+}
+
+async function runCodeRaw({ language, code, stdin = '', timeLimit = 4 }) {
   const id = LANGUAGE_IDS[language];
   if (!id) throw new Error(`Unsupported language: ${language}`);
   const res = await fetch(`${BASE}/submissions?base64_encoded=true&wait=true`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    // a self-hosted Judge0 (docker compose --profile judge0) can require a token
+    headers: { 'content-type': 'application/json', ...(process.env.JUDGE0_AUTH_TOKEN ? { 'X-Auth-Token': process.env.JUDGE0_AUTH_TOKEN } : {}) },
     body: JSON.stringify({ language_id: id, source_code: b64(code), stdin: b64(stdin), cpu_time_limit: timeLimit, wall_time_limit: timeLimit * 2, memory_limit: 256000 }),
     signal: AbortSignal.timeout(30000),
   });

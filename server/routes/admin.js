@@ -3,6 +3,7 @@ import { ObjectId } from 'mongodb';
 import { getDb, getRecordingBucket, getSnapshotBucket } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
+import { instanceSnapshot } from '../lib/metrics.js';
 
 const router = express.Router();
 
@@ -162,6 +163,60 @@ router.delete('/sessions/:id', requireAuth, requireRole('recruiter'), asyncHandl
   if (!candidate) return res.status(404).json({ error: 'candidate_not_found' });
   await deleteSessionData(db, session);
   res.json({ deleted: true, sessionId: String(sessionId) });
+}));
+
+/* ----------------------------------------------------------------- system health (for the console's monitoring panel) */
+
+// Cluster-wide numbers come from Prometheus when PROMETHEUS_URL is set (docker compose stack);
+// otherwise this instance's own counters are summarised (e.g. on Vercel).
+const PROM_QUERIES = {
+  rps: 'sum(rate(hirex_http_request_duration_seconds_count[2m]))',
+  errorRatePct: '100 * sum(rate(hirex_http_request_duration_seconds_count{status_code=~"5.."}[5m])) / clamp_min(sum(rate(hirex_http_request_duration_seconds_count[5m])), 1e-9)',
+  p95Seconds: 'histogram_quantile(0.95, sum by (le) (rate(hirex_http_request_duration_seconds_bucket{route!~".*(questions|interview|cv|judge|assist).*"}[5m])))',
+  inFlight: 'sum(hirex_http_requests_in_flight)',
+  replicasUp: 'count(up{job="hirex-api"} == 1)',
+  replicasTotal: 'count(up{job="hirex-api"})',
+  eventLoopLagP99: 'max(hirex_nodejs_eventloop_lag_p99_seconds)',
+  groq429PerMin: '60 * sum(rate(hirex_groq_rate_limited_total[5m]))',
+  groqP95Seconds: 'histogram_quantile(0.95, sum by (le) (rate(hirex_groq_request_duration_seconds_bucket[10m])))',
+  judgeP95Seconds: 'histogram_quantile(0.95, sum by (le) (rate(hirex_judge0_run_duration_seconds_bucket[10m])))',
+  judgeErrorPct: '100 * sum(rate(hirex_judge0_run_duration_seconds_count{outcome="error"}[10m])) / clamp_min(sum(rate(hirex_judge0_run_duration_seconds_count[10m])), 1e-9)',
+  mongoInUse: 'sum(hirex_mongo_pool_checked_out)',
+  firingAlerts: 'count(ALERTS{alertstate="firing"})',
+};
+
+async function promValue(base, query) {
+  const r = await fetch(`${base.replace(/\/$/, '')}/api/v1/query?query=${encodeURIComponent(query)}`, { signal: AbortSignal.timeout(4000) });
+  if (!r.ok) throw new Error(`prometheus ${r.status}`);
+  const d = await r.json();
+  const v = Number(d?.data?.result?.[0]?.value?.[1]);
+  return Number.isFinite(v) ? v : null;
+}
+
+router.get('/system', requireAuth, requireRole('recruiter'), asyncHandler(async (_req, res) => {
+  const base = process.env.PROMETHEUS_URL;
+  const local = await instanceSnapshot();
+  let cluster = null;
+  if (base) {
+    try {
+      const entries = await Promise.all(Object.entries(PROM_QUERIES).map(async ([k, q]) => [k, await promValue(base, q).catch(() => null)]));
+      cluster = Object.fromEntries(entries);
+      const alerts = await fetch(`${base.replace(/\/$/, '')}/api/v1/alerts`, { signal: AbortSignal.timeout(4000) }).then((r) => r.json()).catch(() => null);
+      cluster.alerts = (alerts?.data?.alerts ?? [])
+        .filter((a) => a.state === 'firing')
+        .slice(0, 8)
+        .map((a) => ({ name: a.labels?.alertname, severity: a.labels?.severity ?? 'warning', summary: a.annotations?.summary ?? '' }));
+    } catch {
+      cluster = null;
+    }
+  }
+  res.json({
+    generatedAt: new Date().toISOString(),
+    source: cluster ? 'prometheus' : 'instance',
+    grafanaUrl: process.env.GRAFANA_PUBLIC_URL || null,
+    cluster,
+    instance: local,
+  });
 }));
 
 export default router;
