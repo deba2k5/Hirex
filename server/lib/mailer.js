@@ -7,9 +7,12 @@ import { log } from './logger.js';
 
 let transporter = null;
 
+// a pasted env value often carries quotes, spaces or a trailing newline; Resend then answers 401 "API key is invalid"
+const resendKey = () => String(process.env.RESEND_API_KEY ?? '').trim().replace(/^(['"])(.*)\1$/, '$2').trim();
+
 export function mailConfig() {
-  const from = process.env.MAIL_FROM || process.env.SMTP_FROM || (process.env.SMTP_USER ? `Hirex <${process.env.SMTP_USER}>` : '');
-  if (process.env.RESEND_API_KEY) return { provider: 'resend', configured: Boolean(from), from };
+  const from = (process.env.MAIL_FROM || process.env.SMTP_FROM || (process.env.SMTP_USER ? `Hirex <${process.env.SMTP_USER}>` : '')).trim().replace(/^(['"])(.*)\1$/, '$2');
+  if (resendKey()) return { provider: 'resend', configured: Boolean(from), from };
   if (process.env.SMTP_HOST) return { provider: 'smtp', configured: Boolean(from), from, host: process.env.SMTP_HOST };
   return { provider: 'none', configured: false, from };
 }
@@ -39,7 +42,7 @@ export async function deliver({ to, subject, html, text, attachments }) {
   if (cfg.provider === 'resend') {
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
-      headers: { authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'content-type': 'application/json' },
+      headers: { authorization: `Bearer ${resendKey()}`, 'content-type': 'application/json' },
       body: JSON.stringify({
         from: cfg.from,
         to: [to],
