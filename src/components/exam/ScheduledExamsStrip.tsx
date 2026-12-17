@@ -37,9 +37,13 @@ const ScheduledExamsStrip = ({ onSessionReady, onOpenReport }: Props) => {
     void load();
     const t = window.setInterval(() => void load(), 30_000);
     const t2 = window.setInterval(() => setNow(Date.now()), 1000);
+    // an exam published while the student was in another tab shows up as soon as they come back
+    const onVisible = () => { if (document.visibilityState === 'visible') void load(); };
+    document.addEventListener('visibilitychange', onVisible);
     return () => {
       window.clearInterval(t);
       window.clearInterval(t2);
+      document.removeEventListener('visibilitychange', onVisible);
     };
   }, [load]);
 

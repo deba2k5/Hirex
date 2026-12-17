@@ -93,9 +93,14 @@ function readExamInput(body, { partial = false } = {}) {
   return { value: out };
 }
 
+// "Start now" publishes with a start time of the moment the admin pressed it; allow a few minutes of slack for that.
+const START_GRACE_MS = 5 * 60_000;
+const startTooEarly = (startAt) => new Date(startAt).getTime() < Date.now() - START_GRACE_MS;
+
 function publishProblems(exam, questions) {
   const problems = [];
-  if (new Date(exam.startAt).getTime() <= Date.now() + 60_000) problems.push('The start time must be in the future.');
+  if (startTooEarly(exam.startAt)) problems.push('The start time has already passed. Pick a new time, or choose Start now.');
+  if (new Date(exam.startAt).getTime() + exam.durationMin * 60_000 <= Date.now() + 60_000) problems.push('The exam would already be over. Pick a new start time.');
   if (!questions.length) problems.push('The exam has no questions.');
   const noKey = questions.filter((q) => q.qtype === 'mcq' && !q.correctAnswer).length;
   if (noKey) problems.push(`${noKey} multiple-choice question${noKey === 1 ? ' has' : 's have'} no correct option.`);
@@ -374,7 +379,7 @@ adminExams.put('/:id', asyncHandler(loadExam), asyncHandler(async (req, res) => 
   if (timeChanged && startedCount) return res.status(409).json({ error: 'locked', detail: 'Candidates have already started this exam, so its time can no longer change.' });
   const update = { $set: set };
   if (exam.status === 'published' && timeChanged) {
-    if (+new Date(value.startAt ?? exam.startAt) <= Date.now() + 60_000) return res.status(400).json({ error: 'invalid_input', detail: 'The new start time must be in the future.' });
+    if (startTooEarly(value.startAt ?? exam.startAt)) return res.status(400).json({ error: 'invalid_input', detail: 'The new start time has already passed.' });
     // new time: everybody is told, and the reminder clock restarts
     update.$inc = { scheduleVersion: 1 };
     set['mail.announcePending'] = exam.announce !== false || value.announce === true;

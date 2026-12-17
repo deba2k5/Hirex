@@ -69,13 +69,15 @@ function Badge({ phase }: { phase: string }) {
   );
 }
 
-function Field({ label, hint, children, className = '' }: { label: string; hint?: ReactNode; children: ReactNode; className?: string }) {
+/** group: render a <div role="group"> instead of a <label>, for fields holding buttons (a label would forward its clicks to them). */
+function Field({ label, hint, children, className = '', group = false }: { label: string; hint?: ReactNode; children: ReactNode; className?: string; group?: boolean }) {
+  const Tag = group ? 'div' : 'label';
   return (
-    <label className={`block ${className}`}>
+    <Tag className={`block ${className}`} {...(group ? { role: 'group', 'aria-label': label } : {})}>
       <span className="sx-eyebrow text-[.6rem] text-white/45">{label}</span>
       <div className="mt-2">{children}</div>
       {hint && <span className="mt-1.5 block text-[.72rem] text-white/35">{hint}</span>}
-    </label>
+    </Tag>
   );
 }
 
@@ -266,6 +268,8 @@ function ExamBuilder({ candidates, existing, onDone, onCancel }: BuilderProps) {
   const [title, setTitle] = useState(ex?.title ?? '');
   const [examType, setExamType] = useState(ex?.examType ?? 'general');
   const [startLocal, setStartLocal] = useState(toLocalInput(ex ? new Date(ex.startAt) : defaultStart()));
+  // "Start now": the exam opens for candidates the moment it is published
+  const [startNow, setStartNow] = useState(false);
   const [durationMin, setDurationMin] = useState(ex?.durationMin ?? 60);
   const [notes, setNotes] = useState(ex?.notes ?? '');
   const [shuffle, setShuffle] = useState(ex?.shuffle ?? false);
@@ -287,7 +291,7 @@ function ExamBuilder({ candidates, existing, onDone, onCancel }: BuilderProps) {
     examsApi.mailStatus().then(setMail).catch(() => {});
   }, []);
 
-  const startDate = useMemo(() => new Date(startLocal), [startLocal]);
+  const startDate = useMemo(() => (startNow ? new Date() : new Date(startLocal)), [startLocal, startNow]);
   const endDate = useMemo(() => new Date(startDate.getTime() + durationMin * 60_000), [startDate, durationMin]);
   const totalMarks = useMemo(() => Math.round(questions.reduce((s, q) => s + (Number(q.points) || 0), 0) * 10) / 10, [questions]);
   const review = useMemo(() => questions.filter((q) => q.answerSource === 'ai' || !q.answer.trim()).length, [questions]);
@@ -339,7 +343,7 @@ function ExamBuilder({ candidates, existing, onDone, onCancel }: BuilderProps) {
   const payload = (publish: boolean): ExamInput => ({
     title: title.trim(),
     examType,
-    startAt: startDate.toISOString(),
+    startAt: (startNow ? new Date() : startDate).toISOString(),
     durationMin,
     timezone: browserTz(),
     notes,
@@ -353,9 +357,15 @@ function ExamBuilder({ candidates, existing, onDone, onCancel }: BuilderProps) {
     publish,
   });
 
+  const mailNote = (m?: { queued: number; sent: number; failed: number } | null) => {
+    if (!announce) return '';
+    if (mail && !mail.configured) return ' Email is not set up on the server, so no schedule emails were sent.';
+    return m ? ` ${m.sent} schedule email${m.sent === 1 ? '' : 's'} sent${m.queued > m.sent ? `, ${m.queued - m.sent} more on the way` : ''}${m.failed ? `, ${m.failed} failed` : ''}.` : '';
+  };
+
   const save = async (publish: boolean) => {
     setError('');
-    if (publish && startDate.getTime() <= Date.now() + 60_000) return setError('The start time must be in the future.');
+    if (publish && !startNow && startDate.getTime() < Date.now()) return setError('The start time has already passed. Pick a later time, or choose Start now.');
     if (publish && mcqMissing) return setError(`${mcqMissing} multiple-choice question${mcqMissing === 1 ? ' has' : 's have'} no correct option. Fix them in step 2.`);
     if (audienceMode === 'selected' && !audienceIds.length) return setError('Choose at least one candidate, or assign the exam to everyone.');
     setSaving(publish ? 'publish' : 'draft');
@@ -367,7 +377,7 @@ function ExamBuilder({ candidates, existing, onDone, onCancel }: BuilderProps) {
         await examsApi.update(ex.id, body);
         if (publish && ex.status === 'draft') {
           const r = await examsApi.publish(ex.id);
-          onDone(ex.id, r.mail ? `Published. ${r.mail.queued} schedule email${r.mail.queued === 1 ? '' : 's'} queued, ${r.mail.sent} sent.` : 'Published.');
+          onDone(ex.id, `Published. Candidates can see it in their portal now.${mailNote(r.mail)}`);
         } else onDone(ex.id, 'Changes saved.');
       } else {
         const r = await examsApi.create(payload(publish));
@@ -376,7 +386,7 @@ function ExamBuilder({ candidates, existing, onDone, onCancel }: BuilderProps) {
           onDone(r.exam.id);
           return;
         }
-        onDone(r.exam.id, publish ? `Published to ${assignedCount} candidate${assignedCount === 1 ? '' : 's'}. ${r.mail?.queued ?? 0} schedule email${r.mail?.queued === 1 ? '' : 's'} queued, ${r.mail?.sent ?? 0} sent.` : 'Saved as a draft.');
+        onDone(r.exam.id, publish ? `Published to ${assignedCount} candidate${assignedCount === 1 ? '' : 's'}: it is in their portal now.${mailNote(r.mail)}` : 'Saved as a draft. Candidates will not see it until you publish.');
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save the exam.');
@@ -520,16 +530,27 @@ function ExamBuilder({ candidates, existing, onDone, onCancel }: BuilderProps) {
                       {EXAM_TYPES.map((t) => <option key={t.key} value={t.key}>{t.label}</option>)}
                     </select>
                   </Field>
-                  <Field label="Starts" hint={`Your time zone: ${browserTz()}`}>
-                    <input type="datetime-local" value={startLocal} onChange={(e) => setStartLocal(e.target.value)} className={`${inputCls} [color-scheme:dark]`} />
+                  <Field label="Starts" group hint={startNow ? 'Candidates can begin as soon as you publish.' : `Your time zone: ${browserTz()}`}>
+                    <div className="space-y-2">
+                      {!(editing && ex?.status !== 'draft') && (
+                        <div className="inline-flex rounded-full border border-white/10 p-0.5 text-[.75rem]" role="radiogroup" aria-label="When the exam starts">
+                          {([[true, 'Start now'], [false, 'Pick a time']] as const).map(([v, l]) => (
+                            <button key={l} type="button" role="radio" aria-checked={startNow === v} onClick={() => setStartNow(v)} className={`rounded-full px-3.5 py-1.5 transition ${startNow === v ? 'bg-volt text-ink-950' : 'text-white/60 hover:text-ivory'}`}>{l}</button>
+                          ))}
+                        </div>
+                      )}
+                      {startNow
+                        ? <p className="rounded-xl border border-volt/25 bg-volt/[.05] px-3.5 py-2.5 text-[.85rem] text-ivory">Opens the moment you publish</p>
+                        : <input type="datetime-local" aria-label="Start date and time" value={startLocal} onChange={(e) => setStartLocal(e.target.value)} className={`${inputCls} [color-scheme:dark]`} />}
+                    </div>
                   </Field>
-                  <Field label="Duration" className="sm:col-span-2" hint={!Number.isNaN(endDate.getTime()) ? `Ends ${fmtFull(endDate)}` : undefined}>
+                  <Field label="Duration" group className="sm:col-span-2" hint={!Number.isNaN(endDate.getTime()) ? `Ends ${fmtFull(endDate)}` : undefined}>
                     <div className="flex flex-wrap items-center gap-2">
                       {[15, 30, 45, 60, 90, 120, 180].map((m) => (
                         <button key={m} type="button" onClick={() => setDurationMin(m)} className={`rounded-full border px-3.5 py-1.5 text-[.78rem] transition ${durationMin === m ? 'border-volt bg-volt text-ink-950' : 'border-white/10 text-white/60 hover:text-ivory'}`}>{m < 60 ? `${m} min` : `${m / 60} h`}</button>
                       ))}
                       <label className="flex items-center gap-2 text-[.78rem] text-white/50">
-                        <input type="number" min={5} max={600} value={durationMin} onChange={(e) => setDurationMin(Math.max(5, Math.min(600, Number(e.target.value) || 5)))} className="w-20 rounded-full border border-white/10 bg-ink-950 px-3 py-1.5 text-ivory outline-none" /> minutes
+                        <input type="number" aria-label="Duration in minutes" min={5} max={600} value={durationMin} onChange={(e) => setDurationMin(Math.max(5, Math.min(600, Number(e.target.value) || 5)))} className="w-20 rounded-full border border-white/10 bg-ink-950 px-3 py-1.5 text-ivory outline-none" /> minutes
                       </label>
                     </div>
                   </Field>
@@ -632,7 +653,7 @@ function ExamBuilder({ candidates, existing, onDone, onCancel }: BuilderProps) {
           <p className="mt-1 text-[.75rem] text-white/40">{EXAM_TYPES.find((t) => t.key === examType)?.label} exam</p>
           <dl className="mt-4 space-y-2.5 text-[.8rem]">
             {([
-              [CalendarClock, 'Starts', Number.isNaN(startDate.getTime()) ? '—' : fmtFull(startDate)],
+              [CalendarClock, 'Starts', startNow ? 'As soon as you publish' : Number.isNaN(startDate.getTime()) ? '—' : fmtFull(startDate)],
               [Clock, 'Duration', `${durationMin} min`],
               [ListChecks, 'Questions', `${questions.length} · ${totalMarks} marks`],
               [Users, 'Candidates', audienceMode === 'all' ? `All registered (${candidates.length})` : `${audienceIds.length} selected`],
@@ -698,8 +719,8 @@ function SendMailDialog({ exam, candidates, onClose }: { exam: ScheduledExam; ca
     <motion.div className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4 backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => onClose()}>
       <motion.div role="dialog" aria-label="Email candidates" initial={{ y: 12, opacity: 0 }} animate={{ y: 0, opacity: 1 }} className="w-full max-w-lg space-y-4 rounded-2xl border border-white/10 bg-ink-950 p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between"><h3 className="text-lg text-ivory">Email candidates now</h3><button onClick={() => onClose()} aria-label="Close" className="text-white/50 hover:text-ivory"><X className="h-4 w-4" /></button></div>
-        <Field label="Message"><Segmented value={kind} onChange={setKind} options={[['reminder', 'Reminder'], ['scheduled', 'Schedule details']]} /></Field>
-        <Field label="Recipients"><Segmented value={to} onChange={setTo} options={[['assigned', 'Assigned'], ['all', 'Everyone registered'], ['custom', 'Choose']]} /></Field>
+        <Field label="Message" group><Segmented value={kind} onChange={setKind} options={[['reminder', 'Reminder'], ['scheduled', 'Schedule details']]} /></Field>
+        <Field label="Recipients" group><Segmented value={to} onChange={setTo} options={[['assigned', 'Assigned'], ['all', 'Everyone registered'], ['custom', 'Choose']]} /></Field>
         {to === 'custom' && (
           <>
             <CandidatePicker candidates={candidates} selected={ids} onChange={setIds} />
