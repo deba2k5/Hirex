@@ -157,7 +157,7 @@ export const fileToBase64 = (file: File) =>
   });
 
 export const examsApi = {
-  parse: (body: { fileName?: string; fileBase64?: string; contentType?: string; text?: string; examType?: string }) => apiPost<ParsedPaper>('/api/admin/exams/parse', body),
+  parse: (body: { fileName?: string; fileBase64?: string; contentType?: string; text?: string; examType?: string; clientText?: string }) => apiPost<ParsedPaper>('/api/admin/exams/parse', body),
   list: () => apiGet<{ exams: ScheduledExam[]; candidateCount: number; serverNow: string }>('/api/admin/exams'),
   get: (id: string) => apiGet<ExamDetail>(`/api/admin/exams/${id}`),
   create: (body: ExamInput) => apiPost<{ exam: ScheduledExam; published: boolean; problems?: string[]; mail?: { queued: number; sent: number; failed: number } }>('/api/admin/exams', body),

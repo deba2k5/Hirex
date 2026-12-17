@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowRight, Check, FileText, Keyboard, Loader2, Mic, MicOff, PhoneOff, RotateCcw, Send, SkipForward, Sparkles, Upload } from 'lucide-react';
 import { apiPost } from '@/lib/api';
+import { pdfToText } from '@/lib/pdfText';
 import type { QuestionBankRow } from '@/lib/examRounds';
 import AvaAvatar from './interview/AvaAvatar';
 import InterviewIDE, { STARTER, type InterviewLang, type InterviewProblem } from './interview/InterviewIDE';
@@ -170,8 +171,22 @@ const TechnicalInterviewView = ({ sessionId, onQuestionsUpdate, onSubmit, camera
         setParsing(false);
         return setCvError('Upload the CV as PDF, DOCX or TXT.');
       }
+      // A PDF is also read here in the browser: the server uses this text if its own PDF reader fails.
+      let pdfText = '';
+      if (isPdf) {
+        try {
+          pdfText = await pdfToText(buf);
+        } catch {
+          pdfText = '';
+        }
+      }
       const body = isPdf || isDocx
-        ? { fileName: isPdf && !name.endsWith('.pdf') ? `${file.name}.pdf` : file.name, fileBase64: toBase64(buf), contentType: isPdf ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }
+        ? {
+            fileName: isPdf && !name.endsWith('.pdf') ? `${file.name}.pdf` : file.name,
+            fileBase64: toBase64(buf),
+            contentType: isPdf ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            ...(pdfText ? { clientText: pdfText } : {}),
+          }
         : { fileName: file.name, text: await file.text() };
       const r = await apiPost<{ keywords: string[]; profile: CvProfile | null; aiGenerated: boolean }>(`/api/exam/sessions/${sessionId}/cv`, body);
       setCvName(file.name);

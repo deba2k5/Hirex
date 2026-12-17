@@ -192,12 +192,16 @@ adminExams.post('/parse', asyncHandler(async (req, res) => {
   if (!fileBase64 && (typeof text !== 'string' || text.trim().length < 20)) {
     return res.status(400).json({ error: 'invalid_input', detail: 'Upload a PDF, DOCX or TXT question paper, or paste its text.' });
   }
-  let body;
+  // For a PDF the browser also sends the text it read with pdf.js: the fallback if the server's PDF reader fails.
+  const clientText = typeof req.body?.clientText === 'string' ? req.body.clientText.slice(0, 200000) : '';
+  let body = '';
   try {
     body = await extractDocumentText({ fileName: String(fileName), fileBase64, text, contentType }, 'question paper');
   } catch (err) {
-    return res.status(err.status ?? 422).json({ error: 'paper_unreadable', detail: err.message });
+    if (!clientText.trim()) return res.status(err.status ?? 422).json({ error: 'paper_unreadable', detail: err.message });
+    log.warn('paper read on the server failed, using the text read in the browser', { error: String(err?.message ?? err).slice(0, 300) });
   }
+  if (String(body).replace(/\s+/g, '').length < 20 && clientText.trim()) body = clientText;
   if (String(body).replace(/\s+/g, '').length < 20) {
     return res.status(422).json({ error: 'paper_empty', detail: 'No selectable text was found. Scanned PDFs need OCR first; upload a text-based PDF, DOCX or TXT.' });
   }

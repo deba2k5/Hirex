@@ -5,6 +5,7 @@ import {
   FileText, FileUp, ListChecks, Loader, Mail, Pencil, Plus, Radio, RefreshCw, Search, Send, Shuffle, Sparkles, Trash2, Upload, Users, Wand2, X, XCircle,
 } from 'lucide-react';
 import { apiGet } from '@/lib/api';
+import { pdfToText } from '@/lib/pdfText';
 import {
   EXAM_TYPES, countdown, examsApi, fileToBase64, toLocalInput,
   type ExamDetail, type ExamInput, type MailStatus, type PaperQuestion, type PaperQuestionType, type ParsedPaper, type RosterRow, type ScheduledExam,
@@ -302,8 +303,13 @@ function ExamBuilder({ candidates, existing, onDone, onCancel }: BuilderProps) {
     setParseStage(stages[0]);
     const t = window.setInterval(() => setParseStage(stages[Math.min(stages.length - 1, ++i)]), 3500);
     try {
+      // A PDF is also read in the browser; the server uses that text if its own PDF reader fails.
+      let clientText = '';
+      if (mode === 'file' && file && (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf'))) {
+        clientText = await pdfToText(await file.arrayBuffer()).catch(() => '');
+      }
       const body = mode === 'file' && file
-        ? { fileName: file.name, contentType: file.type, fileBase64: await fileToBase64(file), examType }
+        ? { fileName: file.name, contentType: file.type, fileBase64: await fileToBase64(file), examType, ...(clientText ? { clientText } : {}) }
         : { text: pasted, examType };
       const res = await examsApi.parse(body);
       if (!res.questions.length) throw new Error('No questions were found in this paper. Check that it has numbered questions, or paste the text instead.');

@@ -454,12 +454,18 @@ router.post('/sessions/:id/cv', requireAuth, loadOwnedSession, asyncHandler(asyn
   if (typeof fileName !== 'string' || !fileName.trim()) {
     return res.status(400).json({ error: 'invalid_input', detail: 'A CV filename is required.' });
   }
-  let extractedText;
+  // For a PDF the browser also sends the text it read with pdf.js. The server's own reading comes first; the
+  // browser's text is the fallback when the server's PDF reader fails or finds no text (e.g. a missing native
+  // module on the host). It is the candidate's own CV either way, and is handled as untrusted data below.
+  const clientText = typeof req.body?.clientText === 'string' ? req.body.clientText.slice(0, 60000) : '';
+  let extractedText = '';
   try {
     extractedText = await extractCvText(req.body);
   } catch (err) {
-    return res.status(err.status ?? 422).json({ error: 'cv_unreadable', detail: err.message });
+    if (!clientText.trim()) return res.status(err.status ?? 422).json({ error: 'cv_unreadable', detail: err.message });
+    log.warn('CV read on the server failed, using the text read in the browser', { error: String(err?.message ?? err).slice(0, 300) });
   }
+  if (!String(extractedText).trim() && clientText.trim()) extractedText = clientText;
   const cleanText = String(extractedText).replace(/\s+/g, ' ').trim().slice(0, 50000);
   if (!cleanText) {
     return res.status(422).json({ error: 'cv_text_unavailable', detail: 'This file contains no selectable text. Upload a text-based PDF or DOCX.' });
