@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 // Mail agent transport + templates.
 // Transport, in order of preference:
 //   RESEND_API_KEY                        -> Resend HTTP API
@@ -7,8 +8,15 @@ import { log } from './logger.js';
 
 let transporter = null;
 
-// a pasted env value often carries quotes, spaces or a trailing newline; Resend then answers 401 "API key is invalid"
-const resendKey = () => String(process.env.RESEND_API_KEY ?? '').trim().replace(/^(['"])(.*)\1$/, '$2').trim();
+// a pasted env value often carries quotes, spaces, a trailing newline or even the whole "RESEND_API_KEY=..." line
+const resendKey = () => String(process.env.RESEND_API_KEY ?? '').trim().replace(/^RESEND_API_KEY\s*=\s*/i, '').trim().replace(/^(['"])(.*)\1$/, '$2').trim();
+
+/** Safe description of the configured key for error messages: never the key itself. */
+export function resendKeyHint() {
+  const k = resendKey();
+  const fp = createHash('sha256').update(k).digest('hex').slice(0, 8);
+  return `key fingerprint ${fp}, ${k.length} characters, ${k.startsWith('re_') ? 'starts with re_' : 'does NOT start with re_'}`;
+}
 
 export function mailConfig() {
   const from = (process.env.MAIL_FROM || process.env.SMTP_FROM || (process.env.SMTP_USER ? `Hirex <${process.env.SMTP_USER}>` : '')).trim().replace(/^(['"])(.*)\1$/, '$2');
@@ -53,7 +61,8 @@ export async function deliver({ to, subject, html, text, attachments }) {
       }),
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw Object.assign(new Error(`Resend ${res.status}: ${data?.message ?? 'send failed'}`), { retryable: res.status === 429 || res.status >= 500 });
+    const hint = res.status === 401 || res.status === 403 ? ` (${resendKeyHint()})` : '';
+    if (!res.ok) throw Object.assign(new Error(`Resend ${res.status}: ${data?.message ?? 'send failed'}${hint}`), { retryable: res.status === 429 || res.status >= 500 });
     return data.id ?? null;
   }
   const t = await smtp();
