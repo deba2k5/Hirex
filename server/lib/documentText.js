@@ -34,6 +34,62 @@ export async function extractDocumentText({ fileName = '', text, fileBase64, con
   throw Object.assign(new Error(`Upload the ${what} as PDF, DOCX or TXT.`), { status: 400 });
 }
 
+/**
+ * Minimal 2D DOMMatrix. pdf.js needs a DOMMatrix global when it loads, but it only draws with it, and text
+ * extraction draws nothing. Used only when @napi-rs/canvas cannot be loaded.
+ */
+export class MiniDOMMatrix {
+  constructor(init) {
+    const [a, b, c, d, e, f] = Array.isArray(init) || ArrayBuffer.isView(init) ? init : [1, 0, 0, 1, 0, 0];
+    Object.assign(this, { a, b, c, d, e, f });
+  }
+  get m11() { return this.a; } get m12() { return this.b; } get m21() { return this.c; }
+  get m22() { return this.d; } get m41() { return this.e; } get m42() { return this.f; }
+  get is2D() { return true; }
+  get isIdentity() { return this.a === 1 && !this.b && !this.c && this.d === 1 && !this.e && !this.f; }
+  static #mul(x, y) {
+    return [x.a * y.a + x.c * y.b, x.b * y.a + x.d * y.b, x.a * y.c + x.c * y.d, x.b * y.c + x.d * y.d,
+      x.a * y.e + x.c * y.f + x.e, x.b * y.e + x.d * y.f + x.f];
+  }
+  #set(v) { [this.a, this.b, this.c, this.d, this.e, this.f] = v; return this; }
+  multiplySelf(m) { return this.#set(MiniDOMMatrix.#mul(this, new MiniDOMMatrix(m && 'a' in m ? [m.a, m.b, m.c, m.d, m.e, m.f] : m))); }
+  preMultiplySelf(m) { return this.#set(MiniDOMMatrix.#mul(new MiniDOMMatrix(m && 'a' in m ? [m.a, m.b, m.c, m.d, m.e, m.f] : m), this)); }
+  multiply(m) { return new MiniDOMMatrix([this.a, this.b, this.c, this.d, this.e, this.f]).multiplySelf(m); }
+  translateSelf(x = 0, y = 0) { return this.multiplySelf([1, 0, 0, 1, x, y]); }
+  translate(x, y) { return this.multiply([1, 0, 0, 1, x ?? 0, y ?? 0]); }
+  scaleSelf(sx = 1, sy = sx) { return this.multiplySelf([sx, 0, 0, sy, 0, 0]); }
+  scale(sx = 1, sy = sx) { return this.multiply([sx, 0, 0, sy, 0, 0]); }
+  invertSelf() {
+    const det = this.a * this.d - this.b * this.c;
+    if (!det) return this.#set([NaN, NaN, NaN, NaN, NaN, NaN]);
+    const { a, b, c, d, e, f } = this;
+    return this.#set([d / det, -b / det, -c / det, a / det, (c * f - d * e) / det, (b * e - a * f) / det]);
+  }
+  inverse() { return new MiniDOMMatrix([this.a, this.b, this.c, this.d, this.e, this.f]).invertSelf(); }
+  transformPoint(p = {}) { const x = p.x ?? 0, y = p.y ?? 0; return { x: this.a * x + this.c * y + this.e, y: this.b * x + this.d * y + this.f, z: 0, w: 1 }; }
+}
+
+let pdfGlobalsSet = false;
+
+/**
+ * pdf.js loads @napi-rs/canvas with a require the serverless bundler cannot see, so on Vercel it was left out
+ * and every PDF failed with "DOMMatrix is not defined". Require it here with a static string so it is traced
+ * into the bundle, and fall back to MiniDOMMatrix if the native module still cannot load.
+ */
+function ensurePdfGlobals() {
+  if (pdfGlobalsSet) return;
+  pdfGlobalsSet = true;
+  try {
+    const canvas = require('@napi-rs/canvas');
+    globalThis.DOMMatrix ??= canvas.DOMMatrix;
+    globalThis.ImageData ??= canvas.ImageData;
+    globalThis.Path2D ??= canvas.Path2D;
+  } catch {
+    /* native module missing on this platform: text extraction works without it */
+  }
+  globalThis.DOMMatrix ??= MiniDOMMatrix;
+}
+
 let workerSet = false;
 
 /**
@@ -42,6 +98,7 @@ let workerSet = false;
  * string is traced into the bundle (and vercel.json lists the file in includeFiles as well).
  */
 async function pdfText(buf, what) {
+  ensurePdfGlobals();
   const { PDFParse } = await import('pdf-parse');
   if (!workerSet) {
     try {
