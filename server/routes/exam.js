@@ -1,4 +1,5 @@
 import { groqEnabled, groqJson, groqTranscribe } from '../lib/groq.js';
+import { createHash } from 'node:crypto';
 import { scoreResponse } from '../lib/scoring.js';
 import express from 'express';
 import { ObjectId } from 'mongodb';
@@ -284,7 +285,7 @@ router.post('/sessions', requireAuth, asyncHandler(async (req, res) => {
   }
 
   const now = new Date();
-  const { insertedId } = await db.collection('examSessions').insertOne({
+  const session = {
     userId,
     companyId: companyObjectId,
     status: 'in_progress',
@@ -303,7 +304,31 @@ router.post('/sessions', requireAuth, asyncHandler(async (req, res) => {
     hrPct: null,
     overallPct: null,
     createdAt: now,
-  });
+  };
+  const sessions = db.collection('examSessions');
+
+  if (!isPro && me?.freeTrial) {
+    // The trial reservation key is stable for this candidate and section. A unique
+    // _id makes concurrent first attempts converge even when both passed the count.
+    const trialId = new ObjectId(createHash('sha256').update(`trial:${userId}:${section}`).digest().subarray(0, 12));
+    try {
+      await sessions.insertOne({ ...session, _id: trialId });
+      examSessions.inc({ section, event: 'started' });
+      return res.status(201).json({ sessionId: trialId.toString() });
+    } catch (err) {
+      if (err?.code !== 11000) throw err;
+      const winner = await sessions.findOne({ _id: trialId, userId, section, scheduledExamId: null });
+      if (!winner) throw err;
+      if (ACTIVE_STATUSES.includes(winner.status)) {
+        examSessions.inc({ section, event: 'resumed' });
+        return res.json({ sessionId: winner._id.toString() });
+      }
+      examSessions.inc({ section, event: 'trial_used' });
+      return res.status(402).json({ error: 'upgrade_required', detail: 'Your free trial attempt for this section is used. Upgrade to Hirex Pro to retake it as often as you like.' });
+    }
+  }
+
+  const { insertedId } = await sessions.insertOne(session);
   examSessions.inc({ section, event: 'started' });
   res.status(201).json({ sessionId: insertedId.toString() });
 }));
