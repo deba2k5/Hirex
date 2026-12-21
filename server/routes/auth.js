@@ -123,10 +123,12 @@ function sameSecret(a, b) {
 router.post('/recruiter-login', asyncHandler(async (req, res) => {
   const { id, password } = req.body ?? {};
   // stray spaces or a trailing newline (common when an env value is pasted) must not lock the admin out; the ID ignores case
-  const configuredId = (process.env.ADMIN_EMAIL || 'admin@gmail.com').trim().toLowerCase();
-  const configuredPassword = (process.env.ADMIN_PASSWORD || 'admin123').trim();
+  const configuredId = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+  const configuredPassword = process.env.ADMIN_PASSWORD?.trim();
   if (typeof id !== 'string' || typeof password !== 'string') return res.status(401).json({ error: 'invalid_credentials' });
-  if (!sameSecret(id.trim().toLowerCase(), configuredId) || !sameSecret(password.trim(), configuredPassword)) {
+  const hasConfiguredAdmin = Boolean(configuredId && configuredPassword);
+  const matchesConfiguredAdmin = hasConfiguredAdmin && sameSecret(id.trim().toLowerCase(), configuredId) && sameSecret(password.trim(), configuredPassword);
+  if (!matchesConfiguredAdmin) {
     // an institution's recruiter (Enterprise licence)
     const db = await getDb();
     const rec = await db.collection('users').findOne({ email: id.trim().toLowerCase(), role: 'recruiter' });

@@ -400,6 +400,9 @@ router.post('/sessions/:id/responses', requireAuth, loadOwnedSession, asyncHandl
   if (responses.length === 0) return res.json({ ok: true });
   if (responses.length > 200) return res.status(413).json({ error: 'too_many_responses' });
   const scheduled = isScheduled(req.session);
+  if (!scheduled && req.session.status !== 'in_progress') {
+    return res.status(409).json({ error: 'session_closed', detail: 'Answers can only be changed while the assessment is in progress.' });
+  }
   if (scheduled) {
     if (DONE_STATUSES.includes(req.session.status) || req.session.finalizing) return res.status(409).json({ error: 'already_submitted' });
     // answers after the bell (plus a short grace for the final save in flight) are not accepted
@@ -664,6 +667,9 @@ router.post('/sessions/:id/interview/answer', requireAuth, loadOwnedSession, asy
 
 // Mirrors the (superseded) Supabase plan's record_round_score RPC.
 router.post('/sessions/:id/round-score', requireAuth, loadOwnedSession, asyncHandler(async (req, res) => {
+  if (req.session.status !== 'in_progress') {
+    return res.status(409).json({ error: 'session_closed', detail: 'A completed assessment cannot be scored again.' });
+  }
   const { round } = req.body ?? {};
   if (!ROUND_ORDER.includes(round)) {
     return res.status(400).json({ error: 'invalid_input' });
