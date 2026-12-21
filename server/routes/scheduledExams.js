@@ -3,6 +3,7 @@
 //   /api/admin/mail   (recruiter)  mail agent status, log, test message, run now
 //   /api/scheduled    (candidate)  my exams, start / resume one
 import express from 'express';
+import { createHash } from 'node:crypto';
 import { ObjectId } from 'mongodb';
 import { getDb } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
@@ -370,6 +371,12 @@ adminExams.put('/:id', asyncHandler(loadExam), asyncHandler(async (req, res) => 
   const startedCount = await db.collection('examSessions').countDocuments({ scheduledExamId: exam._id });
   const set = { ...value, updatedAt: new Date() };
   delete set.questions;
+  if (value.audience && startedCount) {
+    const audienceKey = (audience) => JSON.stringify({ mode: audience?.mode === 'selected' ? 'selected' : 'all', userIds: (audience?.userIds ?? []).map(String).sort() });
+    if (audienceKey(value.audience) !== audienceKey(exam.audience)) {
+      return res.status(409).json({ error: 'locked', detail: 'Candidates have already started this exam, so its audience can no longer change.' });
+    }
+  }
   if (value.questions) {
     if (startedCount) return res.status(409).json({ error: 'locked', detail: 'Candidates have already started this exam, so its questions can no longer change.' });
     const { ids, totalPoints } = await storeQuestions(db, exam._id, value.questions);
@@ -626,8 +633,10 @@ candidateExams.post('/:id/start', asyncHandler(async (req, res) => {
   const general = await cached('company', 'general', 60_000, () => db.collection('companies').findOne({ slug: 'general', isActive: true }));
   const startedAt = new Date();
   // upsert on (candidate, exam): a double click can never open two attempts
+  const sessionId = new ObjectId(createHash('sha256').update(`${me}:${exam._id}`).digest().subarray(0, 12));
   const result = await sessionsCol.findOneAndUpdate(
-    { userId: me, scheduledExamId: exam._id },
+    // Deterministic _id makes simultaneous first starts converge on one session.
+    { _id: sessionId },
     {
       $setOnInsert: {
         userId: me,
