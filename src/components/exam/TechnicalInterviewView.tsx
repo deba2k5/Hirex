@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowRight, Check, FileText, Keyboard, Loader2, Mic, MicOff, PhoneOff, RotateCcw, Send, SkipForward, Sparkles, Upload } from 'lucide-react';
-import { apiPost } from '@/lib/api';
+import { ApiError, apiPost } from '@/lib/api';
 import { pdfToText } from '@/lib/pdfText';
 import type { QuestionBankRow } from '@/lib/examRounds';
 import AvaAvatar from './interview/AvaAvatar';
@@ -342,6 +342,11 @@ const TechnicalInterviewView = ({ sessionId, onQuestionsUpdate, onSubmit, camera
       }
       await ask(r.question);
     } catch (e) {
+      // the interview already ran (for example, the page reloaded after its last answer): submit it as it stands
+      if (e instanceof ApiError && e.code === 'interview_finished') {
+        finish();
+        return;
+      }
       setError(errText(e, 'Could not start the interview.'));
       setPhaseBoth('setup');
     }

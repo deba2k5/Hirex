@@ -7,6 +7,7 @@ import { groqChat, groqEnabled } from '../lib/groq.js';
 import { ensureTests } from '../lib/codeTests.js';
 import { SUPPORTED, fixEscapes, normalizeOutput, runCode, withHarness } from '../lib/runner.js';
 import { log } from '../lib/logger.js';
+import { questionInSession, sessionOpen } from '../lib/sessionAccess.js';
 
 const router = express.Router();
 const ASSIST_LIMIT = 2000; // credits (~tokens) per question, as shown in the exam UI
@@ -63,8 +64,10 @@ router.post('/judge', requireAuth, asyncHandler(async (req, res) => {
   const db = await getDb();
   const session = await ownedSession(db, req, sessionId);
   if (!session) return res.status(404).json({ error: 'session_not_found' });
+  if (!sessionOpen(session)) return res.status(409).json({ error: 'session_closed', detail: 'Code can only be judged while the assessment is in progress.' });
   const q = oid(questionId) ? await db.collection('questionBank').findOne({ _id: oid(questionId) }) : null;
-  if (!q) return res.status(404).json({ error: 'question_not_found' });
+  // A question outside this session's paper gets the same answer as a missing one: no probing other papers' tests.
+  if (!q || !questionInSession(session, q)) return res.status(404).json({ error: 'question_not_found' });
 
   const program = withHarness(language, code, q);
   const examples = (q.examples ?? []).map((e, i) => ({ name: `Public ${i + 1}`, input: fixEscapes(e.input), output: fixEscapes(e.output), hidden: false }));

@@ -9,6 +9,7 @@ import { isValidEmbedding, euclideanDistance, THRESHOLD } from '../lib/faceMatch
 import { asyncHandler } from '../lib/asyncHandler.js';
 import { promptText } from '../lib/prompts.js';
 import { sessionQuestionIds, sessionQuestions } from '../lib/questionSet.js';
+import { DONE_STATUSES, interviewOpen } from '../lib/sessionAccess.js';
 import { examSessions, violations as violationMetric } from '../lib/metrics.js';
 import { cached, questionsById } from '../lib/cache.js';
 import { questionDtos } from '../lib/questionDto.js';
@@ -21,7 +22,6 @@ const router = express.Router();
 
 const ROUND_ORDER = ['english', 'aptitude', 'ai_technical', 'coding1', 'coding2', 'technical_interview', 'technical', 'personal', 'hr', 'scheduled'];
 const isScheduled = (session) => session?.section === 'scheduled';
-const DONE_STATUSES = ['submitted', 'auto_submitted'];
 const MAX_FACE_GATE_ATTEMPTS = 3;
 const ACTIVE_STATUSES = ['pending_manual_review', 'in_progress'];
 const GATE_PENDING_STATUSES = ['face_gate_pending', 'pending_manual_review'];
@@ -570,7 +570,8 @@ const interviewEndsAt = (st) => new Date(new Date(st.startedAt).getTime() + INTE
 router.post('/sessions/:id/interview/start', requireAuth, loadOwnedSession, asyncHandler(async (req, res) => {
   const session = req.session;
   if (!isInterviewSession(session)) return res.status(400).json({ error: 'not_an_interview' });
-  if (['submitted', 'auto_submitted'].includes(session.status)) return res.status(409).json({ error: 'already_submitted', detail: 'This interview has already been submitted.' });
+  if (DONE_STATUSES.includes(session.status)) return res.status(409).json({ error: 'already_submitted', detail: 'This interview has already been submitted.' });
+  if (!interviewOpen(session)) return res.status(409).json({ error: 'session_closed', detail: 'This interview attempt has ended. Start a new attempt from your dashboard.' });
   const stages = STAGES.map(({ key, label, mode }) => ({ key, label, mode: mode ?? 'voice' }));
   const st = session.interview;
 
@@ -588,6 +589,9 @@ router.post('/sessions/:id/interview/start', requireAuth, loadOwnedSession, asyn
     }
   }
 
+  // An interview that already ran is finished, never wiped and restarted: submit it as it stands.
+  if (st) return res.status(409).json({ error: 'interview_finished', detail: 'This interview has finished. Submitting your answers now.' });
+
   const cv = await req.db.collection('candidateCvs').findOne({ sessionId: session._id }, { projection: { profile: 1 } });
   await Promise.all([
     req.db.collection('questionBank').deleteMany({ sessionId: session._id }),
@@ -604,6 +608,7 @@ router.post('/sessions/:id/interview/start', requireAuth, loadOwnedSession, asyn
 router.post('/sessions/:id/interview/answer', requireAuth, loadOwnedSession, asyncHandler(async (req, res) => {
   const session = req.session;
   const st = session.interview;
+  if (!interviewOpen(session)) return res.status(409).json({ error: 'session_closed', detail: 'This interview has already ended.' });
   if (!st || st.done) return res.status(409).json({ error: 'interview_not_running', detail: 'The interview is not running.' });
   const { questionId, transcript, code, language, mediaBase64, contentType } = req.body ?? {};
   if (String(st.currentQuestionId) !== String(questionId)) return res.status(409).json({ error: 'stale_question', detail: 'That question was already answered.' });
@@ -650,25 +655,12 @@ router.post('/sessions/:id/interview/answer', requireAuth, loadOwnedSession, asy
     next,
   });
 
-  // 3) persist the answer, its grade and the next question
-  await req.db.collection('voiceInterviewResponses').insertOne({
-    sessionId: session._id, userId: session.userId, questionId: qDoc._id, fileId, contentType: audioType,
-    transcript: text.trim(), code: codeStr || null, language: codeStr ? String(language || '') : null,
-    aiScore: turn.score, feedback: turn.feedback, createdAt: new Date(),
-  });
-  await req.db.collection('examResponses').deleteMany({ sessionId: session._id, questionId: qDoc._id });
-  await req.db.collection('examResponses').insertOne({
-    sessionId: session._id, questionId: qDoc._id, round: 'technical_interview', answer: answerText,
-    score: turn.score === null ? 0 : turn.score, createdAt: new Date(),
-  });
+  // 3) persist the answer, its grade and the next question. Grading takes seconds, so the session may have been
+  // auto-submitted meanwhile: claim this turn first, and only while the session is still in progress.
   const history = [...(st.history ?? []), { stage: STAGES[stageIndex(qDoc.stage)]?.label ?? qDoc.category, prompt: qDoc.prompt, answer: answerText.slice(0, 1500) }];
-  let nextDoc = null;
-  if (turn.next) {
-    nextDoc = interviewQuestionDoc(session, next.idx, { ...turn.next, ack: turn.ack });
-    await req.db.collection('questionBank').insertOne(nextDoc);
-  }
-  await req.db.collection('examSessions').updateOne(
-    { _id: session._id },
+  const nextDoc = turn.next ? interviewQuestionDoc(session, next.idx, { ...turn.next, ack: turn.ack }) : null;
+  const claimed = await req.db.collection('examSessions').updateOne(
+    { _id: session._id, status: 'in_progress', 'interview.done': false, 'interview.currentQuestionId': st.currentQuestionId },
     {
       $set: {
         'interview.history': history,
@@ -679,6 +671,18 @@ router.post('/sessions/:id/interview/answer', requireAuth, loadOwnedSession, asy
       },
     },
   );
+  if (!claimed.matchedCount) return res.status(409).json({ error: 'session_closed', detail: 'This interview ended before the answer was saved.' });
+  await req.db.collection('voiceInterviewResponses').insertOne({
+    sessionId: session._id, userId: session.userId, questionId: qDoc._id, fileId, contentType: audioType,
+    transcript: text.trim(), code: codeStr || null, language: codeStr ? String(language || '') : null,
+    aiScore: turn.score, feedback: turn.feedback, createdAt: new Date(),
+  });
+  await req.db.collection('examResponses').deleteMany({ sessionId: session._id, questionId: qDoc._id });
+  await req.db.collection('examResponses').insertOne({
+    sessionId: session._id, questionId: qDoc._id, round: 'technical_interview', answer: answerText,
+    score: turn.score === null ? 0 : turn.score, createdAt: new Date(),
+  });
+  if (nextDoc) await req.db.collection('questionBank').insertOne(nextDoc);
   res.json({
     transcript: text.trim(),
     answerText,
