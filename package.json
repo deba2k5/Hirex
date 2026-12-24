@@ -15,7 +15,8 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "start": "node server/local.js",
-    "loadtest": "node loadtest/candidates.mjs"
+    "loadtest": "node loadtest/candidates.mjs",
+    "test": "node --test server/test/"
   },
   "dependencies": {
     "@codemirror/lang-cpp": "^6.0.3",
