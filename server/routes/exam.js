@@ -1,4 +1,6 @@
-import { groqEnabled, groqJson, groqTranscribe } from '../lib/groq.js';
+import { groqEnabled, groqJson } from '../lib/groq.js';
+import { sarvamEnabled, sarvamSpeak } from '../lib/sarvam.js';
+import { transcribeAnswer, transcriptionEnabled } from '../lib/speech.js';
 import { createHash } from 'node:crypto';
 import { scoreResponse } from '../lib/scoring.js';
 import express from 'express';
@@ -605,12 +607,37 @@ router.post('/sessions/:id/interview/start', requireAuth, loadOwnedSession, asyn
   res.json({ question: interviewQuestionDto(doc), questions: [interviewQuestionDto(doc)], history: [], stages, endsAt: interviewEndsAt(state).toISOString(), serverNow: new Date().toISOString(), resumed: false });
 }));
 
+// Ava's voice: Sarvam text-to-speech, only for the owner of an open session, and capped per session so
+// the speech credits cannot be drained. The browser falls back to its own voice on any error here.
+const SPEAK_LIMIT = 160;
+const speakCounts = new Map();
+router.post('/sessions/:id/interview/speak', requireAuth, loadOwnedSession, asyncHandler(async (req, res) => {
+  if (!sarvamEnabled()) return res.status(503).json({ error: 'tts_unavailable' });
+  const session = req.session;
+  if (!interviewOpen(session)) return res.status(409).json({ error: 'session_closed' });
+  const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
+  if (!text || text.length > 900) return res.status(400).json({ error: 'invalid_text', detail: 'Text must be 1 to 900 characters.' });
+  const key = String(session._id);
+  const used = speakCounts.get(key) ?? 0;
+  if (used >= SPEAK_LIMIT) return res.status(429).json({ error: 'tts_limit' });
+  speakCounts.set(key, used + 1);
+  if (speakCounts.size > 5000) speakCounts.delete(speakCounts.keys().next().value);
+  try {
+    const audio = await sarvamSpeak(text);
+    res.set({ 'content-type': 'audio/mpeg', 'cache-control': 'private, max-age=600', 'content-length': String(audio.length) });
+    res.end(audio);
+  } catch (err) {
+    log.warn('Sarvam speech failed', { error: String(err?.message ?? err).slice(0, 300) });
+    res.status(502).json({ error: 'tts_failed' });
+  }
+}));
+
 router.post('/sessions/:id/interview/answer', requireAuth, loadOwnedSession, asyncHandler(async (req, res) => {
   const session = req.session;
   const st = session.interview;
   if (!interviewOpen(session)) return res.status(409).json({ error: 'session_closed', detail: 'This interview has already ended.' });
   if (!st || st.done) return res.status(409).json({ error: 'interview_not_running', detail: 'The interview is not running.' });
-  const { questionId, transcript, code, language, mediaBase64, contentType } = req.body ?? {};
+  const { questionId, transcript, code, language, mediaBase64, contentType, seconds } = req.body ?? {};
   if (String(st.currentQuestionId) !== String(questionId)) return res.status(409).json({ error: 'stale_question', detail: 'That question was already answered.' });
   const qDoc = await req.db.collection('questionBank').findOne({ _id: st.currentQuestionId });
   if (!qDoc) return res.status(404).json({ error: 'question_missing' });
@@ -631,9 +658,9 @@ router.post('/sessions/:id/interview/answer', requireAuth, loadOwnedSession, asy
     });
     await new Promise((resolve, reject) => upload.end(audio, (err) => (err ? reject(err) : resolve())));
     fileId = upload.id;
-    if (groqEnabled()) {
+    if (transcriptionEnabled()) {
       try {
-        text = (await groqTranscribe(audio, contentType)) || text;
+        text = (await transcribeAnswer(audio, contentType, Number(seconds))) || text;
       } catch (err) {
         log.warn('Transcription failed', { error: String(err?.message ?? err).slice(0, 300) });
       }
@@ -832,7 +859,7 @@ router.post('/sessions/:id/speaking-recordings', requireAuth, loadOwnedSession, 
 }));
 
 router.post('/sessions/:id/voice-recordings', requireAuth, loadOwnedSession, asyncHandler(async (req, res) => {
-  const { questionId, mediaBase64, contentType } = req.body ?? {};
+  const { questionId, mediaBase64, contentType, seconds } = req.body ?? {};
   if (!questionId || typeof mediaBase64 !== 'string' || !mediaBase64 || typeof contentType !== 'string' || !contentType.startsWith('audio/')) {
     return res.status(400).json({ error: 'invalid_input', detail: 'questionId, audio data, and an audio content type are required' });
   }
@@ -848,13 +875,13 @@ router.post('/sessions/:id/voice-recordings', requireAuth, loadOwnedSession, asy
   let transcript = '';
   let aiScore = null;
   let feedback = '';
-  if (groqEnabled()) {
+  if (transcriptionEnabled()) {
     try {
-      transcript = await groqTranscribe(audio, contentType);
+      transcript = await transcribeAnswer(audio, contentType, Number(seconds));
     } catch (err) {
       log.warn('Transcription failed', { error: String(err?.message ?? err).slice(0, 300) });
     }
-    if (transcript) {
+    if (transcript && groqEnabled()) {
       try {
         const qDoc = await req.db.collection('questionBank').findOne({ _id: new ObjectId(String(questionId)) });
         const graded = await groqJson(

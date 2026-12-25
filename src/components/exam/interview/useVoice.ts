@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { VoiceEnergy } from './AvaAvatar';
+import { getToken } from '@/lib/api';
+
+const API_BASE = import.meta.env.VITE_API_BASE_URL || (import.meta.env.DEV ? 'http://localhost:8787' : '');
 
 const PREFERRED = [/aria/i, /jenny/i, /samantha/i, /google uk english female/i, /zira/i, /female/i, /google us english/i, /natural/i];
 
@@ -34,11 +37,28 @@ interface ListenOptions {
   maxMs?: number;
 }
 
+/** Asks the server for Ava's line spoken by Sarvam AI; null if it is unavailable, so the browser voice takes over. */
+async function fetchSpeech(sessionId: string, text: string, signal: AbortSignal): Promise<Blob | null> {
+  try {
+    const token = getToken();
+    const res = await fetch(`${API_BASE}/api/exam/sessions/${sessionId}/interview/speak`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: JSON.stringify({ text }),
+      signal,
+    });
+    if (!res.ok || !res.headers.get('content-type')?.includes('audio')) return null;
+    return await res.blob();
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Interviewer voice (speech synthesis that drives the avatar's mouth) and candidate microphone
- * (MediaRecorder + a level meter with end-of-speech detection).
+ * Interviewer voice (Sarvam AI speech when the session allows it, else the browser's speech synthesis; either
+ * drives the avatar's mouth) and candidate microphone (MediaRecorder + a level meter with end-of-speech detection).
  */
-export function useVoice() {
+export function useVoice(sessionId?: string) {
   const energy = useRef<VoiceEnergy>({ speaking: false, kick: 0, level: 0 });
   const [speaking, setSpeaking] = useState(false);
   const [spokenChars, setSpokenChars] = useState(0);
@@ -47,6 +67,8 @@ export function useVoice() {
   const voiceRef = useRef<SpeechSynthesisVoice | null>(null);
   const stopRef = useRef<(() => void) | null>(null);
   const cancelRef = useRef<(() => void) | null>(null);
+  // once Sarvam fails in this interview, stop asking and use the browser voice for the rest
+  const cloudOk = useRef(true);
 
   useEffect(() => {
     if (!('speechSynthesis' in window)) return;
@@ -60,7 +82,7 @@ export function useVoice() {
   }, []);
 
   /** Speaks the text; resolves when done (or when cancelled). Falls back to a timed "speech" without TTS. */
-  const speak = useCallback((text: string) => new Promise<void>((resolve) => {
+  const speakBrowser = useCallback((text: string) => new Promise<void>((resolve) => {
     const e = energy.current;
     let finished = false;
     let fallback = 0;
@@ -111,6 +133,79 @@ export function useVoice() {
     fallback = window.setTimeout(done, estimateMs * 1.8 + 4000);
     window.speechSynthesis.speak(u);
   }), []);
+
+
+  /** Plays Sarvam audio; the mouth follows the real loudness and the caption follows playback time. Resolves false if it could not play. */
+  const speakCloud = useCallback(async (text: string): Promise<boolean> => {
+    if (!sessionId || !cloudOk.current) return false;
+    const e = energy.current;
+    const ctrl = new AbortController();
+    let cancelled = false;
+    cancelRef.current = () => { cancelled = true; ctrl.abort(); };
+    const blob = await fetchSpeech(sessionId, text, ctrl.signal);
+    if (cancelled) return true;
+    if (!blob) { cloudOk.current = false; return false; }
+    const url = URL.createObjectURL(blob);
+    const audio = new Audio(url);
+    let ctx: AudioContext | null = null;
+    let analyser: AnalyserNode | null = null;
+    try {
+      ctx = new AudioContext();
+      analyser = ctx.createAnalyser();
+      analyser.fftSize = 512;
+      const src = ctx.createMediaElementSource(audio);
+      src.connect(analyser);
+      analyser.connect(ctx.destination);
+    } catch {
+      ctx = null; analyser = null;
+    }
+    const buf = new Float32Array(analyser?.fftSize ?? 512);
+    return new Promise<boolean>((resolve) => {
+      let raf = 0;
+      let settled = false;
+      const finish = (ok: boolean) => {
+        if (settled) return;
+        settled = true;
+        cancelAnimationFrame(raf);
+        audio.pause();
+        URL.revokeObjectURL(url);
+        void ctx?.close();
+        e.speaking = false;
+        e.level = 0;
+        setSpeaking(false);
+        setSpokenChars(text.length);
+        resolve(ok);
+      };
+      cancelRef.current = () => finish(true);
+      const tick = () => {
+        if (analyser) {
+          analyser.getFloatTimeDomainData(buf);
+          let sum = 0;
+          for (let k = 0; k < buf.length; k++) sum += buf[k] * buf[k];
+          const lv = Math.min(1, Math.sqrt(sum / buf.length) / 0.12);
+          e.level = lv;
+          if (lv > 0.25) e.kick = 1;
+        } else {
+          e.kick = 1;
+        }
+        if (audio.duration > 0) setSpokenChars(Math.round((audio.currentTime / audio.duration) * text.length));
+        raf = requestAnimationFrame(tick);
+      };
+      audio.onended = () => finish(true);
+      audio.onerror = () => { cloudOk.current = false; finish(false); };
+      e.speaking = true;
+      setSpeaking(true);
+      setSpokenChars(0);
+      audio.play().then(() => { raf = requestAnimationFrame(tick); }).catch(() => { cloudOk.current = false; finish(false); });
+    });
+  }, [sessionId]);
+
+  /** Speaks the text with Sarvam AI when available, otherwise with the browser voice. Resolves when done or cancelled. */
+  const speak = useCallback(async (text: string) => {
+    window.speechSynthesis?.cancel();
+    if (await speakCloud(text)) return;
+    await speakBrowser(text);
+  }, [speakCloud, speakBrowser]);
 
   const stopSpeaking = useCallback(() => cancelRef.current?.(), []);
 

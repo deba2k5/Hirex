@@ -105,7 +105,7 @@ function Waveform({ level, active, bars = 28 }: { level: number; active: boolean
 }
 
 const TechnicalInterviewView = ({ sessionId, onQuestionsUpdate, onSubmit, cameraStream, onExit }: TechnicalInterviewViewProps) => {
-  const voice = useVoice();
+  const voice = useVoice(sessionId);
   const { speak, stopSpeaking, listen, stopListening } = voice;
 
   /* setup */
@@ -259,6 +259,7 @@ const TechnicalInterviewView = ({ sessionId, onQuestionsUpdate, onSubmit, camera
       if (input.recording) {
         body.mediaBase64 = toBase64(await input.recording.blob.arrayBuffer());
         body.contentType = input.recording.mimeType;
+        body.seconds = Math.round(input.recording.seconds * 10) / 10;
       }
       if (question.mode === 'code') {
         body.code = codeRef.current.code;
@@ -671,7 +672,7 @@ const TechnicalInterviewView = ({ sessionId, onQuestionsUpdate, onSubmit, camera
             )}
           </div>
           <div className="border-t border-white/[.07] px-5 py-3 text-xs leading-5 text-white/40">
-            Speak naturally — answers are transcribed with Whisper and reviewed after each question.
+            Speak naturally — answers are transcribed with Sarvam AI and reviewed after each question.
           </div>
         </aside>
       </div>
