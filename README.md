@@ -1,8 +1,21 @@
 # Hirex
 
+[![CI](https://github.com/deba2k5/Hirex/actions/workflows/ci.yml/badge.svg)](https://github.com/deba2k5/Hirex/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-c8ff2e.svg)](LICENSE)
+
 Hirex is a web application for practice assessments, scheduled exams, coding questions, and recruiter review. It includes candidate and recruiter portals, exam scheduling, reporting, proctoring signals, and optional AI and payment integrations.
 
 > **Project status:** community/beta software. Do not use it to make hiring, admission, or certification decisions without independent validation, human review, and appropriate candidate consent. The project handles sensitive candidate and biometric data; deployment operators are responsible for security, privacy, retention, and applicable requirements.
+
+**[Live demo](https://hirex-navy.vercel.app)** · [Run it locally](#run-locally) · [Pick an issue](https://github.com/deba2k5/Hirex/issues) · [Contributing guide](CONTRIBUTING.md)
+
+![Hirex landing page: Hire on evidence, not instinct](docs/screenshots/landing.webp)
+
+| Integrity timeline | Candidate sign-in |
+| --- | --- |
+| ![Landing page section showing a sample proctoring timeline](docs/screenshots/integrity.webp) | ![Candidate sign-in and account creation screen](docs/screenshots/sign-in.webp) |
+
+The scores and events in these screenshots are sample data.
 
 ## Features
 
@@ -37,33 +50,48 @@ The repository also contains `exam_proctor.py`, a standalone Python/OpenCV face-
 
 ## Run locally
 
-1. Install dependencies:
+You need Node.js 24 and Docker (only to run MongoDB). No API keys are needed to start.
+
+1. Clone the repository and install dependencies:
 
    ```bash
+   git clone https://github.com/deba2k5/Hirex.git
+   cd Hirex
    npm ci
    ```
 
-2. Copy `.env.example` to `.env` and set at least `MONGODB_URI`, `JWT_SECRET`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD`. Use a unique random JWT secret and a strong recruiter password. Keep `.env` private; it is git-ignored.
+2. Start MongoDB. Skip this if you already have an instance:
 
    ```bash
-   cp .env.example .env
+   docker run -d --name hirex-mongo -p 27017:27017 mongo:7.0
    ```
 
-   In PowerShell, use `Copy-Item .env.example .env`.
+3. Create a file named `.env` in the project root with your own values:
 
-3. Seed the database with the sample companies and question bank:
+   ```dotenv
+   MONGODB_URI=mongodb://localhost:27017
+   JWT_SECRET=replace-with-a-long-random-string
+   ADMIN_EMAIL=admin@example.com
+   ADMIN_PASSWORD=replace-with-a-strong-password
+   ```
+
+   `ADMIN_EMAIL` and `ADMIN_PASSWORD` are your recruiter login. `.env` is git-ignored; keep it private. See `.env.example` for the other settings.
+
+4. Add the sample companies and question bank:
 
    ```bash
    npm run seed
    ```
 
-4. Start the API and web app together:
+5. Start the API and web app together:
 
    ```bash
    npm run dev:all
    ```
 
-   Open <http://localhost:8080>. The API listens on port `8787` by default. `npm run server` and `npm run dev` can also be run in separate terminals.
+Open <http://localhost:8080>. Choose **Take an assessment** to create a candidate account, or **Recruiter login** to use the credentials from step 3. The API listens on port `8787`. `npm run server` and `npm run dev` can also be run in separate terminals.
+
+AI features stay off until you set `GROQ_API_KEY`. Code runs on the public Judge0 service unless you set `JUDGE0_URL`.
 
 The API requires MongoDB for most routes. `GET /api/health` is a liveness check; `GET /api/ready` checks database readiness.
 
@@ -93,13 +121,14 @@ Configure production values in the deployment provider's secret store. Never com
 | `npm run server` | Start only the API |
 | `npm run dev` | Start only the Vite app |
 | `npm run seed` | Seed sample companies and questions |
+| `npm test` | Run the server tests; set `TEST_MONGODB_URI` to a test instance to include the billing tests |
 | `npm run lint` | Run ESLint |
 | `npx tsc --noEmit -p tsconfig.app.json` | Type-check the frontend |
 | `npm run build` | Build the production web app |
 | `npm run smoke` | Run the API smoke flow against a running server |
 | `npm run loadtest` | Run the candidate load-test script |
 
-GitHub Actions runs lint, type-checking, server syntax checks, a production build, API health/metrics checks, load checks, infrastructure validation, and a container build. Focused server and frontend regression suites are planned in [issue #11](https://github.com/deba2k5/Hirex/issues/11) and [issue #12](https://github.com/deba2k5/Hirex/issues/12).
+GitHub Actions runs lint, type-checking, server syntax checks, a production build, API health/metrics checks, load checks, infrastructure validation, and a container build. Server tests live in `server/test/`. Wider server and frontend regression suites are planned in [issue #11](https://github.com/deba2k5/Hirex/issues/11) and [issue #12](https://github.com/deba2k5/Hirex/issues/12).
 
 ## Deployment
 
@@ -113,7 +142,18 @@ Set strong secrets, restrict access to `/metrics`, configure a private database,
 
 ## Contributing
 
-Issues and pull requests are welcome. Before opening a pull request, include the user-visible behavior or bug being addressed and steps to reproduce or review it. Run the relevant lint, type-check, build, and smoke commands where possible.
+Issues and pull requests are welcome, and Hirex is in beta, so bug reports help as much as code. Some places to start:
+
+| Issue | Area |
+| --- | --- |
+| [#7](https://github.com/deba2k5/Hirex/issues/7) Interview timeout submits a stale score | Bug, frontend |
+| [#8](https://github.com/deba2k5/Hirex/issues/8) Recordings upload before question IDs are checked | Bug, API |
+| [#12](https://github.com/deba2k5/Hirex/issues/12) Component and flow tests | Tests, frontend |
+| [#21](https://github.com/deba2k5/Hirex/issues/21) Calendar invites for scheduled exams | Feature, API |
+
+Comment on an issue before you start so two people don't work on the same thing. [CONTRIBUTING.md](CONTRIBUTING.md) covers setup, checks and pull requests. Report security problems privately, as described in [SECURITY.md](SECURITY.md).
+
+Before opening a pull request, include the user-visible behavior or bug being addressed and steps to reproduce or review it. Run the relevant lint, type-check, build, and smoke commands where possible.
 
 ## License
 
