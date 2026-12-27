@@ -1,10 +1,10 @@
-#Contributing to Hirex
+# Contributing to Hirex
 
 Thank you for your interest in contributing to Hirex!
 
 We welcome contributions that improve the project's functionality, documentation, security, and user experience.
 
-##Getting Started
+## Getting Started
 
 Before contributing, make sure you have:
 
@@ -13,7 +13,7 @@ Before contributing, make sure you have:
 - Git
 - A MongoDB instance (local or hosted)
 
-##Local Setup
+## Local Setup
 
 1. Fork the Hirex repository.
 
@@ -35,7 +35,7 @@ Before contributing, make sure you have:
    
    npm run dev:all
 
-##Making Changes
+## Making Changes
 
 - Create a separate branch for your changes.
 - Keep changes focused and easy to review.
@@ -43,7 +43,7 @@ Before contributing, make sure you have:
 - Write clear and meaningful commit messages.
 - Do not commit passwords, API keys, database credentials, or private candidate information.
 
-##Checks Before Submitting
+## Checks Before Submitting
 
 Run the relevant checks for your changes:
 
@@ -53,7 +53,7 @@ npm run build
 
 For API-related changes, run the relevant smoke checks where possible.
 
-##Pull Request Guidelines
+## Pull Request Guidelines
 
 When submitting a pull request:
 
@@ -64,7 +64,7 @@ When submitting a pull request:
 - Mention the checks you performed.
 - Include screenshots for user-interface changes when relevant.
 
-##Reporting Bugs
+## Reporting Bugs
 
 Please use the GitHub bug report template to report bugs.
 
@@ -72,13 +72,13 @@ Include reproduction steps, expected behaviour, actual behaviour, and relevant e
 
 Do not include real candidate data or sensitive personal information.
 
-##Suggesting Features
+## Suggesting Features
 
 Use the feature request template to suggest improvements.
 
 Explain the problem, the proposed solution, and its expected benefits.
 
-##Security and Privacy
+## Security and Privacy
 
 Never report security vulnerabilities through public GitHub issues.
 

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { apiDelete, apiGet } from '@/lib/api';
+import { apiDelete, apiGet, apiPost } from '@/lib/api';
 import AppHeader, { HeaderButton } from '@/components/shell/AppHeader';
 import SystemHealth from '@/components/admin/SystemHealth';
 import ExamScheduler from '@/components/admin/ExamScheduler';
@@ -9,7 +9,7 @@ import InstitutionPanel from '@/components/admin/InstitutionPanel';
 import { billingApi } from '@/lib/billing';
 import { ApiError } from '@/lib/api';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Activity, ArrowUpRight, Bot, CalendarClock, Users, ChevronRight, Download, FileText, Loader, RefreshCw, Search, ShieldAlert, Trash2, X, CreditCard, Building2 } from 'lucide-react';
+import { Activity, ArrowUpRight, Bot, CalendarClock, Users, ChevronRight, Download, FileText, Loader, RefreshCw, Search, ShieldAlert, Trash2, UserCheck, X, CreditCard, Building2 } from 'lucide-react';
 
 interface SessionSummary {
   id: string;
@@ -335,6 +335,26 @@ const RecruiterPortal = ({ onBack }: { onBack: () => void }) => {
       await loadOverview(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to delete report.');
+    }
+  };
+
+  const approveFace = async (session: SessionSummary) => {
+    if (!selectedCandidate || !window.confirm(`Open this exam for ${selectedCandidate.name || selectedCandidate.email}? Only continue if you have confirmed who they are.`)) return;
+    try {
+      await apiPost(`/api/admin/sessions/${session.id}/face-approve`);
+      await loadOverview(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to approve this exam.');
+    }
+  };
+
+  const resetFace = async () => {
+    if (!selectedCandidate || !window.confirm(`Delete the stored face data for ${selectedCandidate.name || selectedCandidate.email}? Their account and reports are kept.`)) return;
+    try {
+      await apiDelete(`/api/admin/candidates/${selectedCandidate.id}/face`);
+      await loadOverview(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to reset face data.');
     }
   };
 
@@ -678,6 +698,11 @@ const RecruiterPortal = ({ onBack }: { onBack: () => void }) => {
                                 {session.integrityScore != null && <span className="text-white/35"> · integrity {session.integrityScore}</span>}
                               </span>
                               <div className="flex gap-1.5">
+                                {session.status === 'pending_manual_review' && (
+                                  <button onClick={() => void approveFace(session)} className="inline-flex h-8 items-center gap-1.5 rounded-full border border-volt/40 px-3 text-[.74rem] text-volt transition hover:bg-volt/10">
+                                    <UserCheck className="h-3.5 w-3.5" />Approve identity
+                                  </button>
+                                )}
                                 <button onClick={() => void openReport(session)} className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[.74rem] transition ${open ? 'border-volt/40 text-volt' : 'border-white/15 text-white/75 hover:border-white/30 hover:text-ivory'}`}>
                                   <FileText className="h-3.5 w-3.5" />{open ? 'Hide report' : 'Report'}
                                 </button>
@@ -697,6 +722,14 @@ const RecruiterPortal = ({ onBack }: { onBack: () => void }) => {
                     })}
                   </ol>
                 </div>
+
+                {selectedCandidate.enrollmentStatus === 'completed' && (
+                  <div className="rounded-xl border border-white/[.08] p-4">
+                    <p className="text-[.85rem] text-ivory">Face data</p>
+                    <p className="mt-1 text-[.75rem] text-white/45">A face template is stored for this candidate. Resetting deletes it and keeps their account and reports.</p>
+                    <button onClick={() => void resetFace()} className="mt-3 inline-flex h-9 items-center gap-2 rounded-full border border-white/15 px-4 text-[.78rem] text-white/75 transition hover:border-white/30 hover:text-ivory"><RefreshCw className="h-3.5 w-3.5" />Reset face data</button>
+                  </div>
+                )}
 
                 <div className="rounded-xl border border-signal-red/20 p-4">
                   <p className="text-[.85rem] text-ivory">Danger zone</p>
