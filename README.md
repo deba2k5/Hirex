@@ -3,6 +3,8 @@
 [![CI](https://github.com/deba2k5/Hirex/actions/workflows/ci.yml/badge.svg)](https://github.com/deba2k5/Hirex/actions/workflows/ci.yml)
 [![License: MIT](https://badgen.net/badge/license/MIT/c8ff2e)](LICENSE)
 
+[![Latest release](https://badgen.net/github/release/deba2k5/Hirex?color=c8ff2e)](https://github.com/deba2k5/Hirex/releases/latest)
+[![Downloads](https://badgen.net/github/assets-dl/deba2k5/Hirex?label=downloads&color=c8ff2e)](https://github.com/deba2k5/Hirex/releases)
 [![Stars](https://badgen.net/github/stars/deba2k5/Hirex?color=c8ff2e)](https://github.com/deba2k5/Hirex/stargazers)
 [![Forks](https://badgen.net/github/forks/deba2k5/Hirex?color=c8ff2e)](https://github.com/deba2k5/Hirex/forks)
 [![Contributors](https://badgen.net/github/contributors/deba2k5/Hirex?color=c8ff2e)](https://github.com/deba2k5/Hirex/graphs/contributors)
