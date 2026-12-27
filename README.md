@@ -23,6 +23,7 @@ The scores and events in these screenshots are sample data.
 - Practice assessments in English, aptitude, technical, coding, and interview sections.
 - Recruiter portal for candidate progress, reports, and integrity events.
 - Scheduled exams with uploaded question papers, candidate assignment, reminders, and results.
+- Face check for scheduled exams: candidates register their face once, then a recruiter approves each attempt before the paper opens.
 - Coding editor and remote code execution through Judge0.
 - Optional Groq-powered question parsing, interview assistance, and transcription.
 - Optional Razorpay checkout for Pro and Enterprise plans.
@@ -110,6 +111,7 @@ See `.env.example` for local development and `.env.docker.example` for Docker. C
 | `VITE_API_BASE_URL` | Optional | API origin when web and API are hosted separately |
 | `APP_URL` | Optional | Portal URL included in scheduled-exam email |
 | `SMTP_*` or `RESEND_API_KEY` | Optional | Scheduled-exam email delivery |
+| `FACE_GATE_SCHEDULED` | Optional | `off` lets scheduled exams open without the face check (default `on`) |
 
 Configure production values in the deployment provider's secret store. Never commit real API keys, database credentials, payment secrets, or candidate data.
 

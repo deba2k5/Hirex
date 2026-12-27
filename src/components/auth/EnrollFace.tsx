@@ -9,13 +9,14 @@ import { loadFaceModels, captureAveragedDescriptor, GUIDANCE_MESSAGES, type Fram
 
 interface EnrollFaceProps {
   onEnrolled: () => Promise<void> | void;
+  onCancel?: () => void;
 }
 
 type Status = 'loading_models' | 'idle' | 'capturing' | 'complete' | 'error';
 
 const SAMPLES = 5;
 
-const EnrollFace = ({ onEnrolled }: EnrollFaceProps) => {
+const EnrollFace = ({ onEnrolled, onCancel }: EnrollFaceProps) => {
   const [status, setStatus] = useState<Status>('loading_models');
   const [guidance, setGuidance] = useState<string | null>(null);
   const [progress, setProgress] = useState(0);
@@ -96,14 +97,14 @@ const EnrollFace = ({ onEnrolled }: EnrollFaceProps) => {
   };
 
   return (
-    <div className="min-h-screen bg-black flex items-center justify-center p-4">
-      <Card className="w-full max-w-2xl bg-slate-900 border-slate-700">
+    <div className="hirex-app-shell min-h-screen flex items-center justify-center p-4">
+      <Card className="w-full max-w-2xl hirex-card">
         <CardHeader className="space-y-2">
           <div className="flex items-center justify-between">
             <div>
-              <CardTitle className="text-2xl text-white">Face Enrollment Required</CardTitle>
-              <CardDescription className="text-slate-300">
-                Your face is used to authenticate you before the exam. This only takes a few seconds.
+              <CardTitle className="text-2xl text-white">Register your face</CardTitle>
+              <CardDescription className="text-white/75">
+                This exam checks who is taking it. Look at the camera in good light; it takes a few seconds and is done once.
               </CardDescription>
             </div>
             {status === 'complete' && <Badge className="bg-green-600 text-white">COMPLETE</Badge>}
@@ -148,13 +149,13 @@ const EnrollFace = ({ onEnrolled }: EnrollFaceProps) => {
           {status === 'complete' ? (
             <div className="text-center space-y-3 py-4">
               <CheckCircle className="w-16 h-16 text-green-400 mx-auto" />
-              <p className="text-white text-lg font-semibold">Face enrolled — opening your exam portal...</p>
+              <p className="text-white text-lg font-semibold">Face registered. Starting the face check...</p>
             </div>
           ) : (
             <Button
               onClick={startEnrollment}
               disabled={status === 'loading_models' || status === 'capturing'}
-              className="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 rounded-lg"
+              className="w-full lx-btn-gold font-medium py-2 rounded-lg"
             >
               <Camera className="w-4 h-4 mr-2" />
               {status === 'loading_models'
@@ -164,6 +165,12 @@ const EnrollFace = ({ onEnrolled }: EnrollFaceProps) => {
                   : status === 'error'
                     ? 'Retry Enrollment'
                     : 'Start Enrollment'}
+            </Button>
+          )}
+
+          {onCancel && status !== 'complete' && (
+            <Button onClick={onCancel} variant="outline" className="w-full bg-transparent border-white/15 text-white/75 hover:bg-white/[.06]">
+              Cancel
             </Button>
           )}
         </CardContent>

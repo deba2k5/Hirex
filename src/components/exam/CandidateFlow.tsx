@@ -1,20 +1,23 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { apiPost } from '@/lib/api';
 import CompanySelect from './CompanySelect';
 import ExamRunner from './ExamRunner';
 import ExamReportsPage from './ExamReportsPage';
 import ExamReport from './ExamReport';
+import FaceCheckStep from './FaceCheckStep';
 
 interface CandidateFlowProps {
   onBack: () => void;
 }
 
-type Step = 'select_company' | 'exam' | 'reports' | 'report';
+type Step = 'select_company' | 'face_check' | 'exam' | 'reports' | 'report';
 
 /** Orchestrates company selection -> continuously-proctored exam. */
 const CandidateFlow = ({ onBack }: CandidateFlowProps) => {
   const [step, setStep] = useState<Step>('select_company');
   const [sessionId, setSessionId] = useState<string | null>(null);
+  const openExam = useCallback(() => setStep('exam'), []);
+  const leaveFaceCheck = useCallback(() => setStep('select_company'), []);
 
   // Tell the server this candidate is online, so recruiters see a live count.
   useEffect(() => {
@@ -35,10 +38,14 @@ const CandidateFlow = ({ onBack }: CandidateFlowProps) => {
         }}
         onSessionReady={(id) => {
           setSessionId(id);
-          setStep('exam');
+          setStep('face_check');
         }}
       />
     );
+  }
+
+  if (step === 'face_check' && sessionId) {
+    return <FaceCheckStep sessionId={sessionId} onCleared={openExam} onCancel={leaveFaceCheck} />;
   }
 
   if (step === 'exam' && sessionId) {
