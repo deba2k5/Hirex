@@ -3,7 +3,7 @@
 import crypto from 'node:crypto';
 import { ObjectId } from 'mongodb';
 import { log } from './logger.js';
-import { ENTERPRISE_PLANS, applyEnterprise } from './orgs.js';
+import { ENTERPRISE_PLANS, addPaidTime, applyEnterprise } from './orgs.js';
 
 const API = 'https://api.razorpay.com/v1';
 
@@ -86,8 +86,9 @@ export async function ensureBillingIndexes(db) {
 }
 
 /**
- * Confirms a payment with Razorpay (captured, right order, right amount), marks it paid and extends Pro.
- * Safe to call more than once for the same order (checkout callback and webhook both do): Pro is extended once.
+ * Confirms a payment with Razorpay (captured, right order, right amount), grants what was bought, then marks it paid.
+ * The grant comes first and is remembered per order, so a settlement that stops half-way is finished by the next
+ * attempt, and the checkout callback and the webhook together still grant it once.
  */
 export async function settleOrder(db, orderId, paymentId, source) {
   const pay = await db.collection('payments').findOne({ orderId });
@@ -100,25 +101,29 @@ export async function settleOrder(db, orderId, paymentId, source) {
   if (p.status === 'authorized') p = await capturePayment(paymentId, pay.amount); // accounts without auto-capture
   if (p.status !== 'captured') return { ok: false, error: `payment_${p.status}` };
 
-  const before = await db.collection('payments').findOneAndUpdate(
-    { _id: pay._id, status: { $ne: 'paid' } },
-    { $set: { status: 'paid', paymentId, method: p.method ?? null, paidAt: new Date(), settledBy: source } },
-    { returnDocument: 'before' },
-  );
-  if (!before) return { ok: true, already: true, payment: { ...pay, status: 'paid' } };
-
+  let org;
+  let proUntil;
   if (pay.kind === 'enterprise') {
-    const org = await applyEnterprise(db, pay);
-    log.info('enterprise payment settled', { orderId, planId: pay.planId, orgId: String(org._id), source });
-    return { ok: true, org, payment: { ...pay, status: 'paid', paymentId } };
+    org = await applyEnterprise(db, pay);
+  } else {
+    const plan = PLANS[pay.planId];
+    const users = db.collection('users');
+    await users.updateOne({ _id: pay.userId, appliedOrders: { $ne: orderId } }, addPaidTime('proUntil', plan.days, orderId, { proPlan: plan.id }));
+    const user = await users.findOne({ _id: pay.userId }, { projection: { proUntil: 1 } });
+    if (!user) log.error('payment captured for a deleted account', { orderId, paymentId });
+    proUntil = user?.proUntil;
   }
-  const plan = PLANS[pay.planId];
-  const user = await db.collection('users').findOne({ _id: pay.userId }, { projection: { proUntil: 1 } });
-  const base = user?.proUntil && new Date(user.proUntil) > new Date() ? new Date(user.proUntil) : new Date();
-  const proUntil = new Date(base.getTime() + plan.days * 86_400_000);
-  await db.collection('users').updateOne({ _id: pay.userId }, { $set: { proUntil, proPlan: plan.id } });
-  log.info('payment settled', { orderId, planId: plan.id, source });
-  return { ok: true, proUntil, payment: { ...pay, status: 'paid', paymentId } };
+
+  const marked = await db.collection('payments').updateOne(
+    { _id: pay._id, status: { $ne: 'paid' } },
+    {
+      $set: { status: 'paid', paymentId, method: p.method ?? null, paidAt: new Date(), settledBy: source, ...(org ? { orgId: org._id } : {}) },
+      $unset: { 'pendingOrg.passwordHash': '' },
+    },
+  );
+  const already = marked.matchedCount === 0;
+  if (!already) log.info('payment settled', { orderId, planId: pay.planId, ...(org ? { orgId: String(org._id) } : {}), source });
+  return { ok: true, already, org, proUntil, payment: { ...pay, status: 'paid', paymentId } };
 }
 
 export const planName = (id) => PLANS[id]?.name ?? ENTERPRISE_PLANS[id]?.name ?? id;
