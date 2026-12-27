@@ -18,7 +18,8 @@ Plans live in `server/lib/razorpay.js` (`PLANS`). Buying again while Pro is acti
 2. Checkout returns `order_id`, `payment_id` and a signature. `POST /api/billing/verify` checks the HMAC signature,
    then asks Razorpay for the payment and requires the same order, the same amount and status `captured`
    (an `authorized` payment is captured first).
-3. Only then is the order marked paid and `users.proUntil` extended, once per order even if the webhook also arrives.
+3. Only then is `users.proUntil` extended, once per order even if the webhook also arrives, and the order marked paid.
+   If the server stops in between, the next attempt (checkout or webhook) finishes the job without adding time twice.
 4. Optional webhook `POST /api/billing/webhook` (events `payment.captured`, `order.paid`, `payment.failed`) settles
    payments when the student closes the tab before step 2. It is verified with `RAZORPAY_WEBHOOK_SECRET`.
 

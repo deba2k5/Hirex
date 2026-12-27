@@ -72,6 +72,27 @@ export async function orgUsage(db, orgId) {
   return { students, recruiters };
 }
 
+/**
+ * Takes one licensed seat without ever keeping more than `limit`, even when requests race.
+ * The seat is written first and counted after: the last writer sees every other holder, so whoever finds the
+ * organization over its limit gives the seat back. Racers for the last seat may all step back, so they retry.
+ */
+async function takeSeat({ limit, count, claim, release }) {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    if (attempt) await new Promise((r) => setTimeout(r, Math.random() * 20 * 2 ** attempt));
+    if (await count() >= limit) continue; // may be a racer about to step back
+    if (!(await claim())) return 'not_claimed';
+    let kept = false;
+    try {
+      kept = await count() <= limit;
+    } finally {
+      if (!kept) await release();
+    }
+    if (kept) return 'ok';
+  }
+  return 'full';
+}
+
 /** Puts a student in an institution by join code (checks licence and the student cap) and gives them Pro. */
 export async function joinOrg(db, userId, code) {
   const c = String(code ?? '').trim().toUpperCase();
@@ -81,11 +102,22 @@ export async function joinOrg(db, userId, code) {
   if (!orgActive(org)) return { ok: false, status: 403, error: 'licence_expired', detail: "This institution's licence has expired." };
   const user = await db.collection('users').findOne({ _id: oid(userId) }, { projection: { orgId: 1, role: 1 } });
   if (!user || user.role !== 'candidate') return { ok: false, status: 403, error: 'forbidden' };
-  if (user.orgId && String(user.orgId) === String(org._id)) return { ok: true, org, already: true };
+  const users = db.collection('users');
+  const grantPro = () => users.updateOne({ _id: user._id, orgId: org._id }, { $max: { proUntil: new Date(org.validUntil) } });
+  if (user.orgId && String(user.orgId) === String(org._id)) {
+    await grantPro(); // in case an earlier join stopped half-way
+    return { ok: true, org, already: true };
+  }
   if (user.orgId) return { ok: false, status: 409, error: 'already_member', detail: 'Your account already belongs to an institution.' };
-  const { students } = await orgUsage(db, org._id);
-  if (students >= org.seats.students) return { ok: false, status: 409, error: 'seats_full', detail: `This institution has reached its ${org.seats.students}-student limit.` };
-  await db.collection('users').updateOne({ _id: user._id }, { $set: { orgId: org._id, joinedOrgAt: new Date() }, $max: { proUntil: new Date(org.validUntil) } });
+  const seat = await takeSeat({
+    limit: org.seats.students,
+    count: () => users.countDocuments({ orgId: org._id, role: 'candidate' }),
+    claim: async () => (await users.updateOne({ _id: user._id, orgId: null }, { $set: { orgId: org._id, joinedOrgAt: new Date() } })).matchedCount === 1,
+    release: () => users.updateOne({ _id: user._id, orgId: org._id }, { $unset: { orgId: '', joinedOrgAt: '' } }),
+  });
+  if (seat === 'not_claimed') return { ok: false, status: 409, error: 'already_member', detail: 'Your account is already joining an institution.' };
+  if (seat === 'full') return { ok: false, status: 409, error: 'seats_full', detail: `This institution has reached its ${org.seats.students}-student limit.` };
+  await grantPro();
   return { ok: true, org };
 }
 
@@ -94,45 +126,73 @@ export async function createRecruiter(db, org, { name, email, password }) {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) return { ok: false, status: 400, error: 'invalid_input', detail: 'Enter a valid email address.' };
   if (typeof password !== 'string' || password.length < 8) return { ok: false, status: 400, error: 'invalid_input', detail: 'The password needs at least 8 characters.' };
   if (await db.collection('users').findOne({ email: e })) return { ok: false, status: 409, error: 'email_taken', detail: 'An account with that email already exists.' };
-  const { recruiters } = await orgUsage(db, org._id);
-  if (recruiters >= org.seats.recruiters) return { ok: false, status: 409, error: 'seats_full', detail: `Your licence includes ${org.seats.recruiters} recruiter logins.` };
   const now = new Date();
-  const doc = { email: e, passwordHash: await hashPassword(password), displayName: String(name ?? '').trim().slice(0, 80) || e, role: 'recruiter', orgId: org._id, createdAt: now, updatedAt: now };
-  const { insertedId } = await db.collection('users').insertOne(doc);
-  return { ok: true, user: { ...doc, _id: insertedId } };
+  const doc = { _id: new ObjectId(), email: e, passwordHash: await hashPassword(password), displayName: String(name ?? '').trim().slice(0, 80) || e, role: 'recruiter', orgId: org._id, createdAt: now, updatedAt: now };
+  const users = db.collection('users');
+  const seat = await takeSeat({
+    limit: org.seats.recruiters,
+    count: () => users.countDocuments({ orgId: org._id, role: 'recruiter' }),
+    claim: async () => { await users.insertOne(doc); return true; },
+    release: () => users.deleteOne({ _id: doc._id }),
+  });
+  if (seat === 'full') return { ok: false, status: 409, error: 'seats_full', detail: `Your licence includes ${org.seats.recruiters} recruiter logins.` };
+  return { ok: true, user: doc };
+}
+
+/**
+ * Update that adds paid time to `field`, on top of time still left, and remembers the order on the same document.
+ * One atomic write per document: concurrent orders each add their time, and an order never counts twice
+ * when the filter is `{ appliedOrders: { $ne: orderId } }`.
+ */
+export const addPaidTime = (field, days, orderId, extra = {}) => [{
+  $set: {
+    ...extra,
+    [field]: { $add: [{ $max: [`$${field}`, '$$NOW'] }, days * 86_400_000] },
+    appliedOrders: { $concatArrays: [{ $ifNull: ['$appliedOrders', []] }, [{ $literal: orderId }]] },
+  },
+}];
+
+/** Inserts a document unless one with this _id is there already (a retry, or a parallel settlement). */
+async function insertIfNew(collection, doc) {
+  try {
+    await collection.insertOne(doc);
+  } catch (err) {
+    if (err?.code !== 11000 || !(await collection.findOne({ _id: doc._id }, { projection: { _id: 1 } }))) throw err;
+  }
 }
 
 /**
  * Applies a paid Enterprise order: creates the institution and its first recruiter, or renews an existing licence.
- * Called once per order (settleOrder guarantees that).
+ * Safe to repeat for the same order, so a settlement that stopped half-way can be run again.
  */
 export async function applyEnterprise(db, pay) {
   const plan = ENTERPRISE_PLANS[pay.planId];
+  const seats = { recruiters: plan.recruiters, students: plan.students };
   const orgs = db.collection('organizations');
-  let org;
+  const orgId = pay.orgId ?? pay._id; // a new institution takes its order's id, so a retry finds it
   if (pay.orgId) {
-    org = await orgs.findOne({ _id: pay.orgId });
-    const base = orgActive(org) ? new Date(org.validUntil) : new Date();
-    const validUntil = new Date(base.getTime() + plan.days * 86_400_000);
-    await orgs.updateOne({ _id: org._id }, { $set: { validUntil, plan: plan.id, seats: { recruiters: plan.recruiters, students: plan.students }, updatedAt: new Date() } });
-    org = { ...org, validUntil };
+    await orgs.updateOne(
+      { _id: orgId, appliedOrders: { $ne: pay.orderId } },
+      addPaidTime('validUntil', plan.days, pay.orderId, { plan: plan.id, seats, updatedAt: '$$NOW' }),
+    );
   } else {
     const p = pay.pendingOrg;
     const now = new Date();
-    org = {
-      _id: new ObjectId(), name: p.institution, plan: plan.id, seats: { recruiters: plan.recruiters, students: plan.students },
-      validUntil: new Date(now.getTime() + plan.days * 86_400_000), joinCode: newJoinCode(),
+    await insertIfNew(orgs, {
+      _id: orgId, name: p.institution, plan: plan.id, seats,
+      validUntil: new Date(now.getTime() + plan.days * 86_400_000), joinCode: newJoinCode(), appliedOrders: [pay.orderId],
       contact: { name: p.name, email: p.email, phone: p.phone }, createdAt: now, updatedAt: now,
-    };
-    await orgs.insertOne(org);
-    const existing = await db.collection('users').findOne({ email: p.email });
+    });
+    const users = db.collection('users');
+    const existing = await users.findOne({ email: p.email }, { projection: { orgId: 1 } });
     if (!existing) {
-      await db.collection('users').insertOne({ email: p.email, passwordHash: p.passwordHash, displayName: p.name || p.email, role: 'recruiter', orgId: org._id, createdAt: now, updatedAt: now });
-    } else {
-      log.warn('enterprise: purchaser email already registered; recruiter not created', { orgId: String(org._id) });
+      await insertIfNew(users, { _id: pay._id, email: p.email, passwordHash: p.passwordHash, displayName: p.name || p.email, role: 'recruiter', orgId, createdAt: now, updatedAt: now });
+    } else if (String(existing.orgId ?? '') !== String(orgId)) {
+      log.warn('enterprise: purchaser email already registered; recruiter not created', { orgId: String(orgId) });
     }
-    await db.collection('payments').updateOne({ _id: pay._id }, { $set: { orgId: org._id }, $unset: { 'pendingOrg.passwordHash': '' } });
   }
+  const org = await orgs.findOne({ _id: orgId });
+  if (!org) throw new Error(`organization ${orgId} not found for order ${pay.orderId}`);
   invalidate('org', String(org._id));
   // every student of the institution has Pro for as long as the licence runs
   await db.collection('users').updateMany({ orgId: org._id, role: 'candidate' }, { $max: { proUntil: new Date(org.validUntil) } });

@@ -3,6 +3,8 @@ import { ObjectId } from 'mongodb';
 import { getDb, getRecordingBucket, getSnapshotBucket } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
+import { deleteCandidateData, deleteSessionData } from '../lib/deletion.js';
+import { GATE_REVIEW } from '../lib/faceGate.js';
 import { instanceSnapshot } from '../lib/metrics.js';
 import { platformOnly, recruiterScope, studentScope } from '../lib/orgs.js';
 
@@ -14,33 +16,7 @@ function parseObjectId(value) {
   return ObjectId.isValid(value) ? new ObjectId(value) : null;
 }
 
-async function deleteSessionData(db, session) {
-  const sessionId = session._id;
-  const [violations, responses, cv, speaking, voice] = await Promise.all([
-    db.collection('violations').find({ sessionId }).project({ snapshotFileId: 1 }).toArray(),
-    db.collection('examResponses').deleteMany({ sessionId }),
-    db.collection('candidateCvs').deleteMany({ sessionId }),
-    db.collection('speakingRecordings').find({ sessionId }).project({ fileId: 1 }).toArray(),
-    db.collection('voiceInterviewResponses').find({ sessionId }).project({ fileId: 1 }).toArray(),
-  ]);
-  const snapshotIds = violations.map((item) => item.snapshotFileId).filter(Boolean);
-  const recordingIds = [...speaking, ...voice].map((item) => item.fileId).filter(Boolean);
-  const snapshotBucket = await getSnapshotBucket();
-  const recordingBucket = await getRecordingBucket();
-  await Promise.all([
-    ...snapshotIds.map((id) => snapshotBucket.delete(id)),
-    ...recordingIds.map((id) => recordingBucket.delete(id)),
-  ]);
-  await Promise.all([
-    db.collection('violations').deleteMany({ sessionId }),
-    db.collection('speakingRecordings').deleteMany({ sessionId }),
-    db.collection('voiceInterviewResponses').deleteMany({ sessionId }),
-    db.collection('faceGateAttempts').deleteMany({ sessionId }),
-    db.collection('questionBank').deleteMany({ sessionId }),
-    db.collection('examSessions').deleteOne({ _id: sessionId }),
-  ]);
-  return responses.deletedCount;
-}
+const buckets = async () => ({ snapshots: await getSnapshotBucket(), recordings: await getRecordingBucket() });
 
 router.get('/overview', asyncHandler(async (req, res) => {
   const db = await getDb();
@@ -153,14 +129,37 @@ router.delete('/candidates/:id', asyncHandler(async (req, res) => {
   const db = await getDb();
   const candidate = await db.collection('users').findOne({ _id: userId, role: 'candidate', ...studentScope(req) });
   if (!candidate) return res.status(404).json({ error: 'candidate_not_found' });
-  const sessions = await db.collection('examSessions').find({ userId }).toArray();
-  for (const session of sessions) await deleteSessionData(db, session);
-  await Promise.all([
-    db.collection('faceEmbeddings').deleteMany({ userId }),
-    db.collection('payments').deleteMany({ userId, status: { $ne: 'paid' } }), // paid records stay for accounts
-    db.collection('users').deleteOne({ _id: userId, role: 'candidate' }),
-  ]);
-  res.json({ deleted: true, candidateId: String(userId), sessionsDeleted: sessions.length });
+  const sessionsDeleted = await deleteCandidateData(db, candidate, await buckets());
+  res.json({ deleted: true, candidateId: String(userId), sessionsDeleted });
+}));
+
+// Clears a candidate's enrolled face so they can enroll again. Candidates cannot replace it themselves.
+router.delete('/candidates/:id/face', asyncHandler(async (req, res) => {
+  const userId = parseObjectId(req.params.id);
+  if (!userId) return res.status(400).json({ error: 'invalid_candidate' });
+  const db = await getDb();
+  const candidate = await db.collection('users').findOne({ _id: userId, role: 'candidate', ...studentScope(req) }, { projection: { _id: 1 } });
+  if (!candidate) return res.status(404).json({ error: 'candidate_not_found' });
+  await db.collection('faceEmbeddings').deleteMany({ userId });
+  await db.collection('users').updateOne({ _id: userId }, { $set: { faceEnrolled: false, enrollmentStatus: 'pending', updatedAt: new Date() } });
+  res.json({ ok: true });
+}));
+
+// Opens an exam held at the face gate, once the recruiter has confirmed who the candidate is.
+router.post('/sessions/:id/face-approve', asyncHandler(async (req, res) => {
+  const sessionId = parseObjectId(req.params.id);
+  if (!sessionId) return res.status(400).json({ error: 'invalid_session' });
+  const db = await getDb();
+  const session = await db.collection('examSessions').findOne({ _id: sessionId });
+  const candidate = session && await db.collection('users').findOne({ _id: session.userId, role: 'candidate', ...studentScope(req) }, { projection: { _id: 1 } });
+  if (!candidate) return res.status(404).json({ error: 'session_not_found' });
+  const now = new Date();
+  const r = await db.collection('examSessions').updateOne(
+    { _id: sessionId, status: GATE_REVIEW },
+    { $set: { status: 'in_progress', currentRound: session.currentRound ?? 'technical', faceGatePassedAt: now, faceGateApprovedBy: req.userId, startedAt: now } },
+  );
+  if (!r.matchedCount) return res.status(409).json({ error: 'not_awaiting_review', detail: 'This session is not waiting for a face review.' });
+  res.json({ ok: true, status: 'in_progress' });
 }));
 
 router.delete('/sessions/:id', asyncHandler(async (req, res) => {
@@ -171,7 +170,7 @@ router.delete('/sessions/:id', asyncHandler(async (req, res) => {
   if (!session) return res.status(404).json({ error: 'report_not_found' });
   const candidate = await db.collection('users').findOne({ _id: session.userId, role: 'candidate', ...studentScope(req) }, { projection: { _id: 1 } });
   if (!candidate) return res.status(404).json({ error: 'candidate_not_found' });
-  await deleteSessionData(db, session);
+  await deleteSessionData(db, session, await buckets());
   res.json({ deleted: true, sessionId: String(sessionId) });
 }));
 
