@@ -89,7 +89,7 @@ const ExamFaceGate = ({ sessionId, onUnlocked, onManualReview, onCancel }: ExamF
         return;
       }
 
-      const data = await apiPost<{ unlocked: boolean; reason?: string; attemptsRemaining?: number }>(
+      const data = await apiPost<{ unlocked: boolean; reason?: string; status?: string; attemptsRemaining?: number }>(
         `/api/exam/sessions/${sessionId}/unlock`,
         { embedding: Array.from(descriptor), livenessPassed },
       );
@@ -100,7 +100,7 @@ const ExamFaceGate = ({ sessionId, onUnlocked, onManualReview, onCancel }: ExamF
         return;
       }
 
-      if (data.reason === 'max_attempts') {
+      if (data.status === 'pending_manual_review') {
         streamRef.current?.getTracks().forEach((t) => t.stop());
         onManualReview();
         return;

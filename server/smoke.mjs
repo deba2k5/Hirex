@@ -107,6 +107,8 @@ try {
   check('face can be enrolled', r.status === 200, `HTTP ${r.status} ${JSON.stringify(r.data)}`);
   r = await call('POST', '/api/face/enroll', { token: candidateToken, body: { embedding: [1, 2, 3] } });
   check('bad embedding is rejected', r.status === 400, `HTTP ${r.status}`);
+  r = await call('POST', '/api/face/enroll', { token: candidateToken, body: { embedding: embedding.map((n) => -n) } });
+  check('an enrolled face cannot be replaced', r.status === 409, `HTTP ${r.status}`);
   r = await call('POST', '/api/face/match', { token: candidateToken, body: { embedding } });
   check('same face matches', r.status === 200 && r.data?.match === true, `HTTP ${r.status} ${JSON.stringify(r.data)}`);
 
@@ -151,7 +153,7 @@ try {
     if (section === 'english') enId = r.data?.sessionId;
   }
   r = await call('POST', `/api/exam/sessions/${tiId}/unlock`, { token: candidateToken, body: { embedding, livenessPassed: true } });
-  check('face gate unlocks, or correctly refuses an already-started session', (r.status === 200 && r.data?.unlocked === true) || (r.status === 400 && r.data?.error === 'invalid_session'), `HTTP ${r.status} ${JSON.stringify(r.data)}`);
+  check('face gate refuses an already-started session', r.status === 400 && r.data?.error === 'invalid_session', `HTTP ${r.status} ${JSON.stringify(r.data)}`);
   r = await call('POST', `/api/exam/sessions/${tiId}/cv`, { token: candidateToken, body: { fileName: 'cv.txt', text: 'Experienced engineer. Skills: JavaScript, React, Node.js, MongoDB. Projects: built a proctoring platform.' } });
   check('CV text can be uploaded', r.status === 200 || r.status === 201, `HTTP ${r.status} ${JSON.stringify(r.data).slice(0, 150)}`);
   r = await call('POST', `/api/exam/sessions/${enId}/speaking-recordings`, { token: candidateToken, body: { questionId: question.id, mediaBase64: 'AAAA', contentType: 'video/webm' } });

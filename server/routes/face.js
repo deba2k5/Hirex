@@ -3,11 +3,12 @@ import { ObjectId } from 'mongodb';
 import { getDb } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
 import { isValidEmbedding, euclideanDistance, THRESHOLD } from '../lib/faceMatch.js';
+import { enrollOnce } from '../lib/faceGate.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
 
 const router = express.Router();
 
-// Mirrors the (superseded) Supabase plan's enroll_face_embedding RPC.
+// First enrollment only: a recruiter must clear the stored face (DELETE /api/admin/candidates/:id/face) before another.
 router.post('/enroll', requireAuth, asyncHandler(async (req, res) => {
   const { embedding } = req.body ?? {};
   if (!isValidEmbedding(embedding)) {
@@ -18,17 +19,11 @@ router.post('/enroll', requireAuth, asyncHandler(async (req, res) => {
   const userId = new ObjectId(req.userId);
   const now = new Date();
 
-  // $inc on an upsert-insert starts from 0 -> 1, so this is correct for both first
-  // enrollment and re-enrollment without a separate existence check.
-  await db.collection('faceEmbeddings').updateOne(
-    { userId },
-    {
-      $set: { embedding, model: 'face-api-facerecognition-128', updatedAt: now },
-      $setOnInsert: { userId, createdAt: now },
-      $inc: { sampleCount: 1 },
-    },
-    { upsert: true },
-  );
+  // a deleted candidate's token stays valid until it expires; it must not store a face again
+  if (!(await db.collection('users').findOne({ _id: userId }, { projection: { _id: 1 } }))) return res.status(404).json({ error: 'user_not_found' });
+  if (!(await enrollOnce(db, userId, embedding, now))) {
+    return res.status(409).json({ error: 'already_enrolled', detail: 'Your face is already enrolled. Ask your recruiter to reset it if you need to enroll again.' });
+  }
 
   await db.collection('users').updateOne(
     { _id: userId },

@@ -16,7 +16,7 @@
     "preview": "vite preview",
     "start": "node server/local.js",
     "loadtest": "node loadtest/candidates.mjs",
-    "test": "node --test server/test/"
+    "test": "node --test \"server/test/*.test.js\""
   },
   "dependencies": {
     "@codemirror/lang-cpp": "^6.0.3",

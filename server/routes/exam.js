@@ -6,6 +6,7 @@ import { ObjectId } from 'mongodb';
 import { getDb, getSnapshotBucket, getRecordingBucket } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
 import { isValidEmbedding, euclideanDistance, THRESHOLD } from '../lib/faceMatch.js';
+import { GATE_PENDING, GATE_REVIEW, MAX_FACE_GATE_ATTEMPTS, gateOutcome } from '../lib/faceGate.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
 import { promptText } from '../lib/prompts.js';
 import { sessionQuestionIds, sessionQuestions } from '../lib/questionSet.js';
@@ -22,9 +23,7 @@ const router = express.Router();
 
 const ROUND_ORDER = ['english', 'aptitude', 'ai_technical', 'coding1', 'coding2', 'technical_interview', 'technical', 'personal', 'hr', 'scheduled'];
 const isScheduled = (session) => session?.section === 'scheduled';
-const MAX_FACE_GATE_ATTEMPTS = 3;
 const ACTIVE_STATUSES = ['pending_manual_review', 'in_progress'];
-const GATE_PENDING_STATUSES = ['face_gate_pending', 'pending_manual_review'];
 const SECTION_ALIASES = new Map([
   ['english', 'english'],
   ['english_communication', 'english'],
@@ -370,11 +369,11 @@ router.post('/sessions/:id/abandon', requireAuth, loadOwnedSession, asyncHandler
   res.json({ ok: true, status: 'abandoned' });
 }));
 
-// Mirrors the (superseded) Supabase plan's unlock-exam-session edge function.
+// One face check at the exam gate. It never opens the exam itself: see lib/faceGate.js.
 router.post('/sessions/:id/unlock', requireAuth, loadOwnedSession, asyncHandler(async (req, res) => {
   const { embedding, livenessPassed } = req.body ?? {};
   if (!isValidEmbedding(embedding)) return res.status(400).json({ error: 'invalid_embedding' });
-  if (!GATE_PENDING_STATUSES.includes(req.session.status)) {
+  if (req.session.status !== GATE_PENDING) {
     return res.status(400).json({ error: 'invalid_session', detail: `session status is ${req.session.status}` });
   }
 
@@ -383,39 +382,28 @@ router.post('/sessions/:id/unlock', requireAuth, loadOwnedSession, asyncHandler(
 
   const distance = euclideanDistance(embedding, stored.embedding);
   const identityPassed = distance <= THRESHOLD;
-  const livenessOk = livenessPassed === true;
-  const unlocked = identityPassed && livenessOk;
+  const livenessClaimed = livenessPassed === true;
+  const previousAttempts = req.session.faceGateAttempts ?? 0;
+  const { status, attempts, reason } = gateOutcome({ identityPassed, livenessClaimed, previousAttempts });
+
+  // matching on the attempt count stops parallel requests from getting extra tries
+  const updated = await req.db.collection('examSessions').updateOne(
+    { _id: req.session._id, status: GATE_PENDING, faceGateAttempts: req.session.faceGateAttempts ?? null },
+    { $set: { status, faceGateAttempts: attempts } },
+  );
+  if (!updated.matchedCount) return res.status(409).json({ error: 'attempt_in_progress', detail: 'Another face check is being processed. Please try again.' });
 
   await req.db.collection('faceGateAttempts').insertOne({
     sessionId: req.session._id,
     userId: req.session.userId,
     distance,
-    livenessPassed: livenessOk,
+    livenessClaimed, // the browser's word only
     identityPassed,
     snapshotFileId: null,
     createdAt: new Date(),
   });
 
-  if (unlocked) {
-    await req.db.collection('examSessions').updateOne(
-      { _id: req.session._id },
-      { $set: { status: 'in_progress', currentRound: 'technical', faceGatePassedAt: new Date(), startedAt: new Date() } },
-    );
-    return res.json({ unlocked: true });
-  }
-
-  const attempts = req.session.faceGateAttempts + 1;
-  const reason = !identityPassed ? 'identity' : 'liveness';
-
-  if (attempts >= MAX_FACE_GATE_ATTEMPTS) {
-    await req.db.collection('examSessions').updateOne(
-      { _id: req.session._id },
-      { $set: { status: 'pending_manual_review', faceGateAttempts: attempts } },
-    );
-    return res.json({ unlocked: false, reason: 'max_attempts', status: 'pending_manual_review' });
-  }
-
-  await req.db.collection('examSessions').updateOne({ _id: req.session._id }, { $set: { faceGateAttempts: attempts } });
+  if (status === GATE_REVIEW) return res.json({ unlocked: false, reason, status });
   res.json({ unlocked: false, reason, attemptsRemaining: MAX_FACE_GATE_ATTEMPTS - attempts });
 }));
 
