@@ -19,7 +19,7 @@ The scores and events in these screenshots are sample data.
 
 ## Features
 
-- Candidate registration, login, face enrollment, practice sessions, and reports.
+- Candidate registration, login, practice sessions, and reports.
 - Practice assessments in English, aptitude, technical, coding, and interview sections.
 - Recruiter portal for candidate progress, reports, and integrity events.
 - Scheduled exams with uploaded question papers, candidate assignment, reminders, and results.

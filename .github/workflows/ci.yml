@@ -33,6 +33,8 @@ jobs:
         run: npx tsc --noEmit -p tsconfig.app.json
       - name: Server syntax
         run: for f in $(git ls-files 'server/**/*.js' 'api/*.js'); do node --check "$f"; done
+      - name: Server tests
+        run: npm test
       - name: Build
         run: npm run build
       - uses: actions/upload-artifact@v4
@@ -64,6 +66,9 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: "${{ env.NODE_VERSION }}", cache: npm }
       - run: npm ci --no-audit --no-fund
+      - name: Server tests that need a database
+        run: npm test
+        env: { TEST_MONGODB_URI: "mongodb://localhost:27017" }
       - name: Seed companies and question pools
         run: npm run seed
       - name: Start API
