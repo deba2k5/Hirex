@@ -3,6 +3,13 @@
 [![CI](https://github.com/deba2k5/Hirex/actions/workflows/ci.yml/badge.svg)](https://github.com/deba2k5/Hirex/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-c8ff2e.svg)](LICENSE)
 
+[![Stars](https://img.shields.io/github/stars/deba2k5/Hirex?label=stars&color=c8ff2e)](https://github.com/deba2k5/Hirex/stargazers)
+[![Forks](https://img.shields.io/github/forks/deba2k5/Hirex?label=forks&color=c8ff2e)](https://github.com/deba2k5/Hirex/forks)
+[![Contributors](https://img.shields.io/github/contributors/deba2k5/Hirex?label=contributors&color=c8ff2e)](https://github.com/deba2k5/Hirex/graphs/contributors)
+[![Open issues](https://img.shields.io/github/issues/deba2k5/Hirex?label=open%20issues&color=c8ff2e)](https://github.com/deba2k5/Hirex/issues)
+[![README views](https://hits.sh/github.com/deba2k5/Hirex.svg?label=views&color=c8ff2e)](https://hits.sh/github.com/deba2k5/Hirex/)
+![Clones, 13 to 26 December 2026](https://img.shields.io/badge/clones%20(13%E2%80%9326%20Dec%202026)-434-c8ff2e)
+
 Hirex is a web application for practice assessments, scheduled exams, coding questions, and recruiter review. It includes candidate and recruiter portals, exam scheduling, reporting, proctoring signals, and optional AI and payment integrations.
 
 > **Project status:** community/beta software. Do not use it to make hiring, admission, or certification decisions without independent validation, human review, and appropriate candidate consent. The project handles sensitive candidate and biometric data; deployment operators are responsible for security, privacy, retention, and applicable requirements.
