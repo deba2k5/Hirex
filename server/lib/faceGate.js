@@ -32,3 +32,19 @@ export async function enrollOnce(db, userId, embedding, now = new Date()) {
     throw err;
   }
 }
+
+/** Scheduled exams start at the face gate unless FACE_GATE_SCHEDULED=off. Practice sections never do. */
+export const scheduledFaceGateOn = (env = process.env) => String(env.FACE_GATE_SCHEDULED ?? 'on').toLowerCase() !== 'off';
+
+/** True while a session waits at the gate or for a recruiter's approval: its paper stays closed. */
+export const heldAtGate = (session) => session?.status === GATE_PENDING || session?.status === GATE_REVIEW;
+
+/**
+ * The status a scheduled attempt gets when the candidate (re)joins. An attempt that never cleared the
+ * gate goes back to it (a review already requested stays requested); a cleared one carries on.
+ */
+export function rejoinStatus(session, gateOn) {
+  // attempts begun before the gate existed have no faceGatePassedAt field at all: they carry on
+  if (!gateOn || session.faceGatePassedAt || !('faceGatePassedAt' in session)) return 'in_progress';
+  return session.status === GATE_REVIEW ? GATE_REVIEW : GATE_PENDING;
+}

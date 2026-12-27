@@ -31,3 +31,29 @@ test('enrollment only ever inserts, and losing a race counts as already enrolled
   assert.equal(await enrollOnce(dbWith(async () => { throw Object.assign(new Error('dup'), { code: 11000 }); }), userId, [2]), false);
   await assert.rejects(enrollOnce(dbWith(async () => { throw new Error('down'); }), userId, [2]), /down/);
 });
+
+test('scheduled exams use the face gate unless switched off', async () => {
+  const { scheduledFaceGateOn } = await import('../lib/faceGate.js');
+  assert.equal(scheduledFaceGateOn({}), true);
+  assert.equal(scheduledFaceGateOn({ FACE_GATE_SCHEDULED: 'off' }), false);
+  assert.equal(scheduledFaceGateOn({ FACE_GATE_SCHEDULED: 'OFF' }), false);
+  assert.equal(scheduledFaceGateOn({ FACE_GATE_SCHEDULED: 'on' }), true);
+});
+
+test('a held session keeps its paper closed', async () => {
+  const { heldAtGate } = await import('../lib/faceGate.js');
+  assert.equal(heldAtGate({ status: GATE_PENDING }), true);
+  assert.equal(heldAtGate({ status: GATE_REVIEW }), true);
+  assert.equal(heldAtGate({ status: 'in_progress' }), false);
+  assert.equal(heldAtGate(null), false);
+});
+
+test('rejoining cannot skip the face gate', async () => {
+  const { rejoinStatus } = await import('../lib/faceGate.js');
+  assert.equal(rejoinStatus({ status: 'abandoned', faceGatePassedAt: null }, true), GATE_PENDING);
+  assert.equal(rejoinStatus({ status: GATE_PENDING, faceGatePassedAt: null }, true), GATE_PENDING);
+  assert.equal(rejoinStatus({ status: GATE_REVIEW, faceGatePassedAt: null }, true), GATE_REVIEW);
+  assert.equal(rejoinStatus({ status: 'abandoned', faceGatePassedAt: new Date() }, true), 'in_progress');
+  assert.equal(rejoinStatus({ status: 'abandoned' }, true), 'in_progress'); // started before the gate shipped
+  assert.equal(rejoinStatus({ status: 'abandoned', faceGatePassedAt: null }, false), 'in_progress');
+});

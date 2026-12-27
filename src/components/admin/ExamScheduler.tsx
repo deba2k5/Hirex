@@ -2,9 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, 
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   AlertTriangle, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, BellRing, CalendarClock, Check, CheckCircle2, ChevronRight, Clock, Copy, Download,
-  FileText, FileUp, ListChecks, Loader, Mail, Pencil, Plus, Radio, RefreshCw, Search, Send, Shuffle, Sparkles, Trash2, Upload, Users, Wand2, X, XCircle,
+  FileText, FileUp, ListChecks, UserCheck, Loader, Mail, Pencil, Plus, Radio, RefreshCw, Search, Send, Shuffle, Sparkles, Trash2, Upload, Users, Wand2, X, XCircle,
 } from 'lucide-react';
-import { apiGet } from '@/lib/api';
+import { apiGet, apiPost } from '@/lib/api';
 import { pdfToText } from '@/lib/pdfText';
 import {
   EXAM_TYPES, countdown, examsApi, fileToBase64, toLocalInput,
@@ -38,6 +38,8 @@ const PHASE: Record<string, { label: string; cls: string; dot?: string }> = {
 
 const ROSTER_STATUS: Record<string, { label: string; cls: string }> = {
   not_started: { label: 'Not started', cls: 'text-white/40' },
+  face_gate_pending: { label: 'Face check', cls: 'text-white/60' },
+  pending_manual_review: { label: 'Needs your approval', cls: 'text-signal-red' },
   in_progress: { label: 'Writing', cls: 'text-signal-blue' },
   abandoned: { label: 'Left · can rejoin', cls: 'text-signal-amber' },
   submitted: { label: 'Submitted', cls: 'text-volt' },
@@ -929,7 +931,7 @@ function ExamDetailView({ id, candidates, ReportView, onBack, onEdit, flash }: {
                       <span className={`hidden text-[.75rem] sm:block ${st.cls}`}>{st.label}</span>
                       <span className={`sx-mono text-right text-[.85rem] font-semibold ${tone(r.pct)}`}>{r.pct == null ? '—' : `${r.pct}%`}<span className="block text-[.65rem] font-normal text-white/35">{r.score != null ? `${r.score}/${r.maxScore}` : ''}</span></span>
                       <span className={`hidden text-right text-[.72rem] sm:block ${r.violations ? 'text-signal-red' : 'text-white/30'}`}>{r.violations ? `${r.violations} flag${r.violations === 1 ? '' : 's'}` : 'clean'}</span>
-                      <span className="hidden justify-end sm:flex">{r.sessionId && <button onClick={() => void showReport(r)} className={`inline-flex h-8 items-center gap-1 rounded-full border px-3 text-[.72rem] ${open ? 'border-volt/40 text-volt' : 'border-white/15 text-white/65 hover:text-ivory'}`}><FileText className="h-3 w-3" />{open ? 'Hide' : 'Report'}</button>}</span>
+                      <span className={`${r.status === 'pending_manual_review' ? 'col-span-full flex' : 'hidden'} justify-end gap-1.5 sm:col-span-1 sm:flex`}>{r.sessionId && r.status === 'pending_manual_review' && <button onClick={() => void act(`face-${r.sessionId}`, () => apiPost(`/api/admin/sessions/${r.sessionId}/face-approve`), `${r.name || r.email} can start the exam.`)} disabled={!!busy} className="inline-flex h-8 items-center gap-1 rounded-full border border-volt/40 px-3 text-[.72rem] text-volt hover:bg-volt/10 disabled:opacity-40"><UserCheck className="h-3 w-3" />Approve</button>}{r.sessionId && <button onClick={() => void showReport(r)} className={`inline-flex h-8 items-center gap-1 rounded-full border px-3 text-[.72rem] ${open ? 'border-volt/40 text-volt' : 'border-white/15 text-white/65 hover:text-ivory'}`}><FileText className="h-3 w-3" />{open ? 'Hide' : 'Report'}</button>}</span>
                     </div>
                     {open && <div className="border-t border-white/[.05] bg-ink-950/40 p-4">{report ? <ReportView report={report} /> : <p className="flex items-center gap-2 text-sm text-white/45"><Loader className="h-4 w-4 animate-spin" /> Loading report…</p>}</div>}
                   </li>

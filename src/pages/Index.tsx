@@ -69,8 +69,8 @@ const Index = () => {
     }
   };
 
-  // Candidate access is authenticated with the account credentials. Facial verification
-  // is intentionally not required; camera-based exam proctoring starts inside the exam.
+  // Candidate access is authenticated with the account credentials. Practice sections have no face check;
+  // scheduled exams open only after one plus a recruiter's approval (exam/FaceCheckStep, FACE_GATE_SCHEDULED).
   if (userType === 'recruiter') {
     return <RecruiterPortal onBack={handleAdminLogout} />;
   }

@@ -17,6 +17,7 @@ import {
 } from '../lib/scheduler.js';
 import { examSessions } from '../lib/metrics.js';
 import { log } from '../lib/logger.js';
+import { GATE_PENDING, rejoinStatus, scheduledFaceGateOn } from '../lib/faceGate.js';
 import { examScope, recruiterScope, studentScope } from '../lib/orgs.js';
 
 const oid = (v) => (ObjectId.isValid(String(v)) ? new ObjectId(String(v)) : null);
@@ -616,9 +617,11 @@ candidateExams.post('/:id/start', asyncHandler(async (req, res) => {
   const existing = await sessionsCol.findOne({ userId: me, scheduledExamId: exam._id });
   if (existing) {
     if (DONE.includes(existing.status) || existing.finalizing) return res.status(409).json({ error: 'already_submitted', detail: 'You have already submitted this exam.', sessionId: String(existing._id) });
-    if (existing.status !== 'in_progress') await sessionsCol.updateOne({ _id: existing._id }, { $set: { status: 'in_progress', rejoinedAt: new Date() }, $inc: { rejoins: 1 } });
+    // an attempt that never cleared the face gate goes back to it, so leaving and rejoining cannot skip it
+    const status = rejoinStatus(existing, scheduledFaceGateOn());
+    if (existing.status !== status) await sessionsCol.updateOne({ _id: existing._id, status: existing.status }, { $set: { status, rejoinedAt: new Date() }, $inc: { rejoins: 1 } });
     examSessions.inc({ section: 'scheduled', event: 'resumed' });
-    return res.json({ sessionId: String(existing._id), resumed: true });
+    return res.json({ sessionId: String(existing._id), resumed: true, status });
   }
   if (exam.lateEntryMin && now > start + exam.lateEntryMin * 60_000) {
     return res.status(409).json({ error: 'entry_closed', detail: `Entry closed ${exam.lateEntryMin} minutes after the start.` });
@@ -632,6 +635,7 @@ candidateExams.post('/:id/start', asyncHandler(async (req, res) => {
   }
   const general = await cached('company', 'general', 60_000, () => db.collection('companies').findOne({ slug: 'general', isActive: true }));
   const startedAt = new Date();
+  const gateOn = scheduledFaceGateOn();
   // upsert on (candidate, exam): a double click can never open two attempts
   const sessionId = new ObjectId(createHash('sha256').update(`${me}:${exam._id}`).digest().subarray(0, 12));
   const result = await sessionsCol.findOneAndUpdate(
@@ -642,7 +646,7 @@ candidateExams.post('/:id/start', asyncHandler(async (req, res) => {
         userId: me,
         scheduledExamId: exam._id,
         companyId: general?._id ?? null,
-        status: 'in_progress',
+        status: gateOn ? GATE_PENDING : 'in_progress',
         currentRound: 'scheduled',
         section: 'scheduled',
         examTitle: exam.title,
@@ -650,6 +654,7 @@ candidateExams.post('/:id/start', asyncHandler(async (req, res) => {
         questionRound: 'scheduled',
         deadlineAt: examEnd(exam),
         faceGateAttempts: 0,
+        faceGatePassedAt: null,
         startedAt,
         endedAt: null,
         integrityScore: 100,
@@ -661,5 +666,5 @@ candidateExams.post('/:id/start', asyncHandler(async (req, res) => {
   );
   const doc = result?.value !== undefined ? result.value : result;
   examSessions.inc({ section: 'scheduled', event: 'started' });
-  res.status(201).json({ sessionId: String(doc._id), resumed: false });
+  res.status(201).json({ sessionId: String(doc._id), resumed: false, status: doc.status });
 }));

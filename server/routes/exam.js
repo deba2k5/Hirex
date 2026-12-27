@@ -6,7 +6,7 @@ import { ObjectId } from 'mongodb';
 import { getDb, getSnapshotBucket, getRecordingBucket } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
 import { isValidEmbedding, euclideanDistance, THRESHOLD } from '../lib/faceMatch.js';
-import { GATE_PENDING, GATE_REVIEW, MAX_FACE_GATE_ATTEMPTS, gateOutcome } from '../lib/faceGate.js';
+import { GATE_PENDING, GATE_REVIEW, MAX_FACE_GATE_ATTEMPTS, gateOutcome, heldAtGate } from '../lib/faceGate.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
 import { promptText } from '../lib/prompts.js';
 import { sessionQuestionIds, sessionQuestions } from '../lib/questionSet.js';
@@ -332,12 +332,20 @@ router.post('/sessions', requireAuth, asyncHandler(async (req, res) => {
   res.status(201).json({ sessionId: insertedId.toString() });
 }));
 
+// A session held at the face gate has no paper yet: questions and answers wait for the recruiter's approval.
+const requireGateCleared = (req, res, next) => {
+  if (req.role !== 'recruiter' && heldAtGate(req.session)) {
+    return res.status(423).json({ error: 'face_check_required', status: req.session.status, detail: 'Finish the face check and wait for your recruiter to approve it before the exam opens.' });
+  }
+  next();
+};
+
 router.get('/sessions/:id', requireAuth, loadOwnedSession, (req, res) => {
   res.json({ session: toSessionDto(req.session) });
 });
 
 // This attempt's own questions: picked once per session (unseen first, fresh AI-written ones when the pool runs dry).
-router.get('/sessions/:id/questions', requireAuth, loadOwnedSession, asyncHandler(async (req, res) => {
+router.get('/sessions/:id/questions', requireAuth, loadOwnedSession, requireGateCleared, asyncHandler(async (req, res) => {
   const round = String(req.query.round ?? req.session.currentRound ?? '');
   if (!ROUND_ORDER.includes(round)) return res.status(400).json({ error: 'invalid_input' });
   if (round === 'technical_interview') return res.json({ questions: [] });
@@ -353,7 +361,7 @@ router.get('/sessions/:id/questions', requireAuth, loadOwnedSession, asyncHandle
 }));
 
 // The candidate's own saved answers, so a rejoined scheduled exam picks up where it left off.
-router.get('/sessions/:id/answers', requireAuth, loadOwnedSession, asyncHandler(async (req, res) => {
+router.get('/sessions/:id/answers', requireAuth, loadOwnedSession, requireGateCleared, asyncHandler(async (req, res) => {
   const rows = await req.db.collection('examResponses').find({ sessionId: req.session._id }).project({ questionId: 1, answer: 1 }).toArray();
   res.json({ answers: Object.fromEntries(rows.map((r) => [String(r.questionId), r.answer ?? ''])) });
 }));
@@ -407,7 +415,7 @@ router.post('/sessions/:id/unlock', requireAuth, loadOwnedSession, asyncHandler(
   res.json({ unlocked: false, reason, attemptsRemaining: MAX_FACE_GATE_ATTEMPTS - attempts });
 }));
 
-router.post('/sessions/:id/responses', requireAuth, loadOwnedSession, asyncHandler(async (req, res) => {
+router.post('/sessions/:id/responses', requireAuth, loadOwnedSession, requireGateCleared, asyncHandler(async (req, res) => {
   const { responses } = req.body ?? {};
   if (!Array.isArray(responses)) return res.status(400).json({ error: 'invalid_input' });
   if (responses.length === 0) return res.json({ ok: true });
@@ -683,7 +691,7 @@ router.post('/sessions/:id/interview/answer', requireAuth, loadOwnedSession, asy
 }));
 
 // Mirrors the (superseded) Supabase plan's record_round_score RPC.
-router.post('/sessions/:id/round-score', requireAuth, loadOwnedSession, asyncHandler(async (req, res) => {
+router.post('/sessions/:id/round-score', requireAuth, loadOwnedSession, requireGateCleared, asyncHandler(async (req, res) => {
   if (req.session.status !== 'in_progress') {
     return res.status(409).json({ error: 'session_closed', detail: 'A completed assessment cannot be scored again.' });
   }
@@ -744,7 +752,7 @@ router.post('/sessions/:id/round-score', requireAuth, loadOwnedSession, asyncHan
   res.json({ ok: true });
 }));
 
-router.post('/sessions/:id/auto-submit', requireAuth, loadOwnedSession, asyncHandler(async (req, res) => {
+router.post('/sessions/:id/auto-submit', requireAuth, loadOwnedSession, requireGateCleared, asyncHandler(async (req, res) => {
   const s = req.session;
   if (isScheduled(s)) {
     await finalizeScheduledSession(req.db, s, 'auto_submitted');
