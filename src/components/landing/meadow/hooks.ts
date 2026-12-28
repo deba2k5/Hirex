@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 
-/** True once the element has scrolled into view. */
-export function useSeen<T extends Element>() {
+/** True once the element has scrolled into view (or within `rootMargin` of it). */
+export function useSeen<T extends Element>(rootMargin = '0px 0px -12% 0px') {
   const ref = useRef<T>(null);
   const [seen, setSeen] = useState(false);
   useEffect(() => {
     if (!ref.current || seen) return;
-    const io = new IntersectionObserver(([e]) => e.isIntersecting && setSeen(true), { rootMargin: '0px 0px -12% 0px' });
+    const io = new IntersectionObserver(([e]) => e.isIntersecting && setSeen(true), { rootMargin });
     io.observe(ref.current);
     return () => io.disconnect();
-  }, [seen]);
+  }, [seen, rootMargin]);
   return { ref, seen };
 }
 

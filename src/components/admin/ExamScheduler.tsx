@@ -38,7 +38,7 @@ const PHASE: Record<string, { label: string; cls: string; dot?: string }> = {
   upcoming: { label: 'Scheduled', cls: 'border-signal-blue/40 bg-signal-blue/10 text-signal-blue', dot: 'bg-signal-blue' },
   live: { label: 'Live now', cls: 'border-brand/40 bg-brand/10 text-brand', dot: 'bg-brand animate-pulse-ring' },
   ended: { label: 'Ended', cls: 'border-ink/[.16] bg-paper-50 text-ink/65' },
-  cancelled: { label: 'Cancelled', cls: 'border-signal-red/40 bg-signal-red/10 text-signal-red' },
+  cancelled: { label: 'Cancelled', cls: 'border-signal-red/40 bg-[#fdecee] text-signal-red' },
 };
 
 const ROSTER_STATUS: Record<string, { label: string; cls: string }> = {
@@ -198,7 +198,7 @@ function QuestionCard({ q, index, total, locked, onChange, onRemove, onMove }: {
           <div className="ml-auto flex items-center gap-1">
             <button type="button" onClick={() => onMove(-1)} disabled={index === 0} className="grid h-7 w-7 place-items-center rounded-lg text-ink/55 hover:bg-ink/[.04] hover:text-ink disabled:opacity-25" aria-label="Move up"><ArrowUp className="h-3.5 w-3.5" /></button>
             <button type="button" onClick={() => onMove(1)} disabled={index === total - 1} className="grid h-7 w-7 place-items-center rounded-lg text-ink/55 hover:bg-ink/[.04] hover:text-ink disabled:opacity-25" aria-label="Move down"><ArrowDown className="h-3.5 w-3.5" /></button>
-            <button type="button" onClick={onRemove} className="grid h-7 w-7 place-items-center rounded-lg text-ink/55 hover:bg-signal-red/10 hover:text-signal-red" aria-label="Delete question"><Trash2 className="h-3.5 w-3.5" /></button>
+            <button type="button" onClick={onRemove} className="grid h-7 w-7 place-items-center rounded-lg text-ink/55 hover:bg-[#fdecee] hover:text-signal-red" aria-label="Delete question"><Trash2 className="h-3.5 w-3.5" /></button>
           </div>
         )}
       </div>
@@ -435,7 +435,7 @@ function ExamBuilder({ candidates, existing, onDone, onCancel }: BuilderProps) {
           })}
         </ol>
 
-        {error && <div role="alert" className="flex items-start justify-between gap-3 rounded-xl border border-signal-red/30 bg-signal-red/10 p-3.5 text-[.85rem] text-red-800"><span>{error}</span><button onClick={() => setError('')} aria-label="Dismiss"><X className="h-4 w-4" /></button></div>}
+        {error && <div role="alert" className="flex items-start justify-between gap-3 rounded-xl border border-signal-red/30 bg-[#fdecee] p-3.5 text-[.85rem] text-[#9b1226]"><span>{error}</span><button onClick={() => setError('')} aria-label="Dismiss"><X className="h-4 w-4" /></button></div>}
 
         <AnimatePresence mode="wait">
           <motion.div key={step} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.2 }}>
@@ -724,7 +724,7 @@ function SendMailDialog({ exam, candidates, onClose }: { exam: ScheduledExam; ca
   };
   return (
     <motion.div className="fixed inset-0 z-50 grid place-items-center bg-ink/40 p-4 backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => onClose()}>
-      <motion.div role="dialog" aria-label="Email candidates" initial={{ y: 12, opacity: 0 }} animate={{ y: 0, opacity: 1 }} className="w-full max-w-lg space-y-4 rounded-2xl border border-ink/[.12] bg-white p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+      <motion.div role="dialog" aria-label="Email candidates" initial={{ y: 12, opacity: 0 }} animate={{ y: 0, opacity: 1 }} className="w-full max-w-lg space-y-4 rounded-2xl border border-[#e4e4ea] bg-white p-6 shadow-[0_40px_90px_-40px_rgba(11,11,15,.45)]" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between"><h3 className="text-lg text-ink">Email candidates now</h3><button onClick={() => onClose()} aria-label="Close" className="text-ink/65 hover:text-ink"><X className="h-4 w-4" /></button></div>
         <Field label="Message" group><Segmented value={kind} onChange={setKind} options={[['reminder', 'Reminder'], ['scheduled', 'Schedule details']]} /></Field>
         <Field label="Recipients" group><Segmented value={to} onChange={setTo} options={[['assigned', 'Assigned'], ['all', 'Everyone registered'], ['custom', 'Choose']]} /></Field>
@@ -842,7 +842,7 @@ function ExamDetailView({ id, candidates, ReportView, onBack, onEdit, flash }: {
 
   if (!detail) {
     return error
-      ? <div className="rounded-xl border border-signal-red/30 bg-signal-red/10 p-4 text-sm text-red-800">{error} <button onClick={onBack} className="ml-2 underline">Back</button></div>
+      ? <div className="rounded-xl border border-signal-red/30 bg-[#fdecee] p-4 text-sm text-[#9b1226]">{error} <button onClick={onBack} className="ml-2 underline">Back</button></div>
       : <div className="flex items-center justify-center py-24 text-ink/65"><Loader className="mr-3 h-5 w-5 animate-spin" /> Loading exam…</div>;
   }
   const { exam, roster } = detail;
@@ -873,7 +873,7 @@ function ExamDetailView({ id, candidates, ReportView, onBack, onEdit, flash }: {
           <button onClick={() => void act('export', () => examsApi.exportResults(exam.id, { q }))} disabled={!rows.length || !!busy} title={query ? 'Exports the candidates that match your search' : undefined} className="lx-btn-glass inline-flex h-10 items-center gap-2 rounded-full px-4 text-[.8rem] disabled:opacity-40">{busy === 'export' ? <Loader className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />} {query ? `Export ${rows.length} (CSV)` : 'Results CSV'}</button>
           {exam.status === 'published' && !detail.locked && exam.phase === 'upcoming' && <button onClick={() => void act('unpublish', () => examsApi.unpublish(exam.id), 'Moved back to drafts. Candidates no longer see it.')} className="lx-btn-glass h-10 rounded-full px-4 text-[.8rem]">Unpublish</button>}
           {exam.status !== 'cancelled' && exam.phase !== 'ended' && exam.status === 'published' && (
-            <button onClick={() => window.confirm(`Cancel "${exam.title}"? Candidates who were emailed get a cancellation email.`) && void act('cancel', () => examsApi.cancel(exam.id, true), 'Exam cancelled.')} className="inline-flex h-10 items-center gap-2 rounded-full border border-signal-red/40 px-4 text-[.8rem] text-signal-red hover:bg-signal-red/10"><XCircle className="h-3.5 w-3.5" /> Cancel exam</button>
+            <button onClick={() => window.confirm(`Cancel "${exam.title}"? Candidates who were emailed get a cancellation email.`) && void act('cancel', () => examsApi.cancel(exam.id, true), 'Exam cancelled.')} className="inline-flex h-10 items-center gap-2 rounded-full border border-signal-red/40 px-4 text-[.8rem] text-signal-red hover:bg-[#fdecee]"><XCircle className="h-3.5 w-3.5" /> Cancel exam</button>
           )}
           {!detail.locked && (
             <button onClick={() => window.confirm(`Delete "${exam.title}" and its questions? This cannot be undone.`) && void act('delete', async () => { await examsApi.remove(exam.id); onBack(); }, 'Exam deleted.')} className="grid h-10 w-10 place-items-center rounded-full border border-ink/[.12] text-ink/60 hover:border-signal-red/40 hover:text-signal-red" aria-label="Delete exam"><Trash2 className="h-4 w-4" /></button>
@@ -881,7 +881,7 @@ function ExamDetailView({ id, candidates, ReportView, onBack, onEdit, flash }: {
         </div>
       </div>
 
-      {error && <div role="alert" className="rounded-xl border border-signal-red/30 bg-signal-red/10 p-3.5 text-[.85rem] text-red-800">{error}</div>}
+      {error && <div role="alert" className="rounded-xl border border-signal-red/30 bg-[#fdecee] p-3.5 text-[.85rem] text-[#9b1226]">{error}</div>}
       {!detail.mailConfigured && exam.status !== 'cancelled' && <p className="flex items-center gap-2 rounded-xl border border-signal-amber/25 bg-signal-amber/[.06] p-3 text-[.8rem] text-signal-amber"><AlertTriangle className="h-4 w-4 shrink-0" /> Email delivery is not configured, so schedule notices and reminders are logged but not sent.</p>}
 
       <Timeline exam={exam} now={now} />
@@ -1122,7 +1122,7 @@ const ExamScheduler = ({ candidates, ReportView }: Props) => {
         ))}
       </div>
 
-      {error && <div role="alert" className="rounded-xl border border-signal-red/30 bg-signal-red/10 p-3.5 text-[.85rem] text-red-800">{error}</div>}
+      {error && <div role="alert" className="rounded-xl border border-signal-red/30 bg-[#fdecee] p-3.5 text-[.85rem] text-[#9b1226]">{error}</div>}
 
       {exams === null ? (
         <div className="flex items-center justify-center py-20 text-ink/65"><Loader className="mr-3 h-5 w-5 animate-spin" /> Loading exams…</div>

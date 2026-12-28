@@ -75,11 +75,20 @@ export default function HillsCanvas({ still }: { still: boolean }) {
       draw(0);
     };
     image.onload = drawStill;
-    image.src = MEADOW.hillsStill;
+    // the still is large (about 8 MB), so fetch it only when the video cannot play: reduced motion, an error,
+    // autoplay refused, or no frame after a few seconds. Until then the SVG hills stand in.
+    let stillAsked = false;
+    const askStill = () => {
+      if (stillAsked || dead || playing) return;
+      stillAsked = true;
+      image.src = MEADOW.hillsStill;
+    };
+    if (still) askStill();
     const onResize = () => { fit(); drawStill(); };
     window.addEventListener('resize', onResize);
 
     let raf = 0;
+    let stillTimer = 0;
     let videos: HTMLVideoElement[] = [];
     let watch: IntersectionObserver | undefined;
     if (!still) {
@@ -90,8 +99,10 @@ export default function HillsCanvas({ still }: { still: boolean }) {
         v.crossOrigin = 'anonymous';
         v.preload = 'auto';
         v.src = MEADOW.hillsVideo;
+        v.addEventListener('error', askStill);
         return v;
       });
+      stillTimer = window.setTimeout(askStill, 4000);
       let on = 0;
       const frame = () => {
         raf = requestAnimationFrame(frame);
@@ -113,13 +124,14 @@ export default function HillsCanvas({ still }: { still: boolean }) {
         cancelAnimationFrame(raf);
         if (entry.isIntersecting) {
           // autoplay can be refused (battery saver): the still stays up
-          videos[on].play().then(() => { if (!dead) { cancelAnimationFrame(raf); frame(); } }).catch(() => undefined);
+          videos[on].play().then(() => { if (!dead) { cancelAnimationFrame(raf); frame(); } }).catch(askStill);
         } else videos.forEach((v) => v.pause());
       });
       watch.observe(canvas);
     }
     return () => {
       dead = true;
+      window.clearTimeout(stillTimer);
       cancelAnimationFrame(raf);
       watch?.disconnect();
       window.removeEventListener('resize', onResize);

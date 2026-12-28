@@ -11,7 +11,7 @@ interface Props {
   onDone: (r: { token: string | null; org: OrgInfo }) => void;
 }
 
-const input = 'h-12 w-full rounded-xl border border-ink/[.12] bg-white px-4 text-[16px] text-ink placeholder:text-ink/40 outline-none transition focus:border-brand/60 focus:ring-4 focus:ring-brand/10';
+const input = 'h-12 w-full rounded-lg border border-[#dcdce2] bg-white px-4 text-[16px] text-ink placeholder:text-ink/40 outline-none transition focus:border-brand/60 focus:ring-4 focus:ring-brand/10';
 const EMPTY: InstitutionForm = { institution: '', name: '', email: '', phone: '', password: '' };
 
 export default function EnterpriseDialog({ open, onClose, renew = false, onDone }: Props) {
@@ -52,13 +52,13 @@ export default function EnterpriseDialog({ open, onClose, renew = false, onDone 
         <motion.div className="fixed inset-0 z-[80] grid place-items-center overflow-y-auto bg-ink/40 p-4 backdrop-blur-sm" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose}>
           <motion.div role="dialog" aria-modal="true" aria-labelledby="ent-title" onClick={(e) => e.stopPropagation()}
             initial={{ y: 24, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 12, opacity: 0 }} transition={{ type: 'spring', stiffness: 320, damping: 30 }}
-            className="relative my-8 w-full max-w-[960px] rounded-3xl border border-ink/[.12] bg-paper-50 p-6 shadow-2xl sm:p-8">
+            className="relative my-8 w-full max-w-[960px] rounded-2xl border border-[#e4e4ea] bg-white p-6 shadow-[0_40px_90px_-40px_rgba(11,11,15,.45)] sm:p-8">
             <button onClick={onClose} aria-label="Close" className="absolute right-4 top-4 grid h-10 w-10 place-items-center rounded-full text-ink/65 hover:bg-ink/[.04] hover:text-ink"><X className="h-5 w-5" /></button>
 
             {done ? (
               <div className="py-8 text-center">
-                <div className="mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-brand text-white"><Building2 className="h-8 w-8" /></div>
-                <h2 id="ent-title" className="mt-6 text-3xl text-ink">{renew ? 'Licence renewed.' : <>Welcome to Hirex <em className="lx-text-gold">Enterprise.</em></>}</h2>
+                <div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-brand text-white"><Building2 className="h-8 w-8" /></div>
+                <h2 id="ent-title" className="font-display mt-6 text-[2.2rem] font-light leading-tight text-ink">{renew ? 'Licence renewed.' : <>Welcome to Hirex <em className="lx-text-gold">Enterprise.</em></>}</h2>
                 <p className="mt-3 text-ink/65">{done.name} is active until {new Date(done.validUntil).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}.</p>
                 {!renew && (
                   <div className="mx-auto mt-6 max-w-md rounded-2xl border border-brand/30 bg-brand/[.05] p-5 text-left">
@@ -72,7 +72,7 @@ export default function EnterpriseDialog({ open, onClose, renew = false, onDone 
             ) : (
               <>
                 <p className="inline-flex items-center gap-2 text-[.78rem] font-semibold text-brand"><Building2 className="h-4 w-4" /> Hirex Enterprise · for colleges and institutions</p>
-                <h2 id="ent-title" className="mt-3 text-[2rem] leading-tight text-ink sm:text-[2.4rem]">{renew ? <>Renew your <em className="lx-text-gold">licence.</em></> : <>Run your placement season <em className="lx-text-gold">on Hirex.</em></>}</h2>
+                <h2 id="ent-title" className="font-display mt-3 text-[2.1rem] font-light leading-[1.05] text-ink sm:text-[2.6rem]">{renew ? <>Renew your <em className="lx-text-gold">licence.</em></> : <>Run your placement season <em className="lx-text-gold">on Hirex.</em></>}</h2>
                 <ul className="mt-5 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
                   {(data?.enterprisePerks ?? []).map((p) => <li key={p} className="flex items-start gap-2 text-[.86rem] text-ink/75"><Check className="mt-0.5 h-4 w-4 flex-none text-brand" />{p}</li>)}
                 </ul>
@@ -90,7 +90,7 @@ export default function EnterpriseDialog({ open, onClose, renew = false, onDone 
                             <span className="text-[1.05rem] text-ink">{p.name}</span>
                             <span className={`h-5 w-5 rounded-full border-2 ${plan === p.id ? 'border-brand bg-brand' : 'border-ink/30'}`} />
                           </span>
-                          <span className="mt-3 block text-[2.2rem] font-semibold leading-none tracking-tight text-ink">{rupees(p.amount)}</span>
+                          <span className="mt-3 block font-display text-[2.4rem] font-light leading-none text-ink">{rupees(p.amount)}</span>
                           <span className="mt-2 block text-[.82rem] text-ink/65">{p.recruiters} recruiters · {p.students} students · {Math.round(p.days / 30.4)} months</span>
                         </button>
                       ))}
@@ -107,7 +107,7 @@ export default function EnterpriseDialog({ open, onClose, renew = false, onDone 
                     )}
                   </div>
                 )}
-                {error && <p role="alert" className="mt-5 rounded-xl border border-signal-red/30 bg-signal-red/10 px-4 py-3 text-[.88rem] text-red-800">{error}</p>}
+                {error && <p role="alert" className="mt-5 rounded-xl border border-signal-red/30 bg-[#fdecee] px-4 py-3 text-[.88rem] text-[#9b1226]">{error}</p>}
                 {data?.enabled && (
                   <div className="mt-6 flex flex-col-reverse items-start justify-between gap-4 sm:flex-row sm:items-center">
                     <p className="flex items-center gap-2 text-[.78rem] text-ink/55"><ShieldCheck className="h-4 w-4" /> Secure payment by Razorpay. A second recruiter can be added from the console.</p>

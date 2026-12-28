@@ -66,18 +66,18 @@ const Chatbot = () => {
       <Button
         onClick={() => setIsOpen(true)}
         aria-label="Open help chat"
-        className={`fixed bottom-6 right-6 z-50 h-12 w-12 rounded-full border border-ink/[.16] bg-white/80 text-brand shadow-[0_20px_50px_-20px_rgba(0,0,0,.9)] backdrop-blur-xl transition-colors hover:border-brand/60 hover:bg-paper-100 ${isOpen ? 'hidden' : 'flex'} items-center justify-center`}
+        className={`fixed bottom-6 right-6 z-50 h-12 w-12 rounded-full border border-ink/[.16] bg-white text-brand shadow-[0_18px_40px_-18px_rgba(11,11,15,.45)] transition-colors hover:border-brand/60 hover:bg-paper-100 ${isOpen ? 'hidden' : 'flex'} items-center justify-center`}
       >
         <MessageSquare className="w-6 h-6" />
       </Button>
 
       {/* Chat Window */}
       {isOpen && (
-        <Card className="lx-glass fixed bottom-6 right-6 z-50 flex h-[26rem] w-[calc(100vw-2rem)] max-w-sm flex-col overflow-hidden rounded-3xl border-ink/[.12] bg-white/90 text-ink shadow-2xl">
+        <Card className="fixed bottom-6 right-6 z-50 flex h-[26rem] w-[calc(100vw-2rem)] max-w-sm flex-col overflow-hidden rounded-2xl border-[#e4e4ea] bg-white text-ink shadow-[0_40px_90px_-40px_rgba(11,11,15,.45)]">
           <CardHeader className="flex flex-row items-center justify-between border-b border-ink/[.12] bg-paper-50 p-4 text-ink">
             <div className="flex items-center space-x-2">
               <Bot className="w-5 h-5" />
-              <CardTitle className="font-display text-xl font-normal">Hirex assistant</CardTitle>
+              <CardTitle className="font-display text-[1.35rem] font-light">Hirex assistant</CardTitle>
             </div>
             <Button
               variant="ghost"
