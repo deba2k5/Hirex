@@ -109,7 +109,7 @@ export default function CodeReplay({ questionId, submissionId, onClose }: { ques
   const progress = total ? ((index >= 0 ? play[index] : 0) / total) * 100 : 0;
 
   return createPortal(
-    <div className="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-white/85 p-4 backdrop-blur-sm sm:p-8" role="dialog" aria-modal="true" aria-label="Code replay" onClick={onClose}>
+    <div className="fixed inset-0 z-[100] flex items-start justify-center overflow-y-auto bg-ink/40 p-4 backdrop-blur-sm sm:p-8" role="dialog" aria-modal="true" aria-label="Code replay" onClick={onClose}>
       <div className="w-full max-w-5xl rounded-3xl border border-ink/[.12] bg-paper-50 p-5 shadow-2xl sm:p-6" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-4">
           <div>
@@ -120,7 +120,7 @@ export default function CodeReplay({ questionId, submissionId, onClose }: { ques
           <button onClick={onClose} aria-label="Close replay" className="rounded-full border border-ink/[.12] p-2 text-ink/70 hover:text-ink"><X className="h-4 w-4" /></button>
         </div>
 
-        {!data ? (error ? <p role="alert" className="mt-6 text-sm text-red-800">{error}</p> : <div className="flex justify-center py-20 text-ink/65"><Loader className="h-5 w-5 animate-spin" /></div>)
+        {!data ? (error ? <p role="alert" className="mt-6 text-sm text-[#9b1226]">{error}</p> : <div className="flex justify-center py-20 text-ink/65"><Loader className="h-5 w-5 animate-spin" /></div>)
           : !data.recorded ? (
             <div className="mt-6 rounded-2xl border border-dashed border-ink/[.12] p-10 text-center text-[.88rem] text-ink/65">
               No edits were recorded for this submission. It may have been written before code replay was added, or in a browser that could not send the recording.

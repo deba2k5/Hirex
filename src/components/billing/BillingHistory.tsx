@@ -18,18 +18,18 @@ export default function BillingHistory({ open, onClose }: { open: boolean; onClo
   const download = async (id: string) => { setBusy(id); setError(''); try { await billingApi.receipt(id); } catch (e) { setError(e instanceof Error ? e.message : 'Could not download the receipt.'); } finally { setBusy(''); } };
   return (
     <div className="fixed inset-0 z-[80] grid place-items-center overflow-y-auto bg-ink/40 p-4 backdrop-blur-sm" onClick={onClose}>
-      <div role="dialog" aria-modal="true" aria-labelledby="billing-title" onClick={(e) => e.stopPropagation()} className="relative w-full max-w-2xl rounded-3xl border border-ink/[.12] bg-paper-50 p-6 sm:p-8">
+      <div role="dialog" aria-modal="true" aria-labelledby="billing-title" onClick={(e) => e.stopPropagation()} className="relative w-full max-w-2xl rounded-2xl border border-[#e4e4ea] bg-white p-6 shadow-[0_40px_90px_-40px_rgba(11,11,15,.45)] sm:p-8">
         <button onClick={onClose} aria-label="Close" className="absolute right-4 top-4 grid h-10 w-10 place-items-center rounded-full text-ink/70 hover:text-ink"><X className="h-5 w-5" /></button>
-        <h2 id="billing-title" className="text-2xl text-ink">Payments and receipts</h2>
-        {error && <p role="alert" className="mt-4 text-[.85rem] text-red-800">{error}</p>}
+        <h2 id="billing-title" className="font-display text-[1.9rem] font-light leading-tight text-ink">Payments and receipts</h2>
+        {error && <p role="alert" className="mt-4 text-[.85rem] text-[#9b1226]">{error}</p>}
         {!rows ? <p className="mt-6 flex items-center gap-2 text-ink/70"><Loader className="h-4 w-4 animate-spin" /> Loading…</p> : rows.length === 0 ? (
-          <p className="mt-6 text-[.9rem] text-ink/70">No payments yet.</p>
+          <p className="mt-4 text-[.9rem] text-ink/65">No payments yet. When you buy Pro, your receipts appear here.</p>
         ) : (
           <ul className="mt-5 space-y-3">
             {rows.map((p) => {
               const [label, cls] = LABEL[p.displayStatus ?? p.status] ?? [p.status, 'text-ink/70'];
               return (
-                <li key={p.id} className="rounded-2xl border border-ink/10 p-4">
+                <li key={p.id} className="rounded-xl border border-[#e4e4ea] bg-white p-4">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                       <p className="text-[.95rem] text-ink">{p.planName} · {rupees(p.amount)} <span className="text-[.75rem] text-ink/65">{p.currency}</span></p>

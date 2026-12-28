@@ -269,6 +269,7 @@ function Chart() {
 
 /** The public Hirex landing page: blue sky, grass hills, serif headlines. */
 export default function MeadowLanding({ onCandidate, onRecruiter }: Props) {
+  const foot = useSeen<HTMLElement>('800px 0px');
   const still = Boolean(useReducedMotion());
   const [faq, setFaq] = useState<number | null>(0);
   return (
@@ -333,7 +334,8 @@ export default function MeadowLanding({ onCandidate, onRecruiter }: Props) {
         </section>
       </main>
 
-      <footer className="mw-foot" style={{ '--art': `url(${MEADOW.cardReeds})` } as CSSProperties}>
+      {/* the footer art is about 6 MB: fetch it only as the footer comes near */}
+      <footer ref={foot.ref} className="mw-foot" style={foot.seen ? ({ '--art': `url(${MEADOW.cardReeds})` } as CSSProperties) : undefined}>
         <div className="mw-final">
           <h2>Start with evidence</h2>
           <p>Create a candidate account and try a section, or sign in as a recruiter.</p>

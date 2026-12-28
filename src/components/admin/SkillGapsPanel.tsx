@@ -21,7 +21,7 @@ export function CohortTopicGaps({ filters, refreshKey }: { filters: Filters; ref
     return () => { live = false; };
   }, [key, refreshKey]);
 
-  if (error) return <p role="alert" className="text-[.82rem] text-red-800">{error}</p>;
+  if (error) return <p role="alert" className="text-[.82rem] text-[#9b1226]">{error}</p>;
   if (!data) return null;
   const shown = all ? data.topics : data.topics.slice(0, SHOW);
   const depts = data.departments.filter((d) => data.topics.some((t) => t.departments[d]));
@@ -55,7 +55,7 @@ export function CohortTopicGaps({ filters, refreshKey }: { filters: Filters; ref
                       <span className={`hidden w-[5.25rem] shrink-0 rounded-full border px-1.5 py-0.5 text-center text-[.62rem] lg:inline-block ${LEVEL[t.level].tone}`}>{LEVEL[t.level].label}</span>
                     </div>
                   </td>
-                  {depts.map((d) => <td key={d} className={`sx-mono pr-3 text-right ${(t.departments[d]?.pct ?? 100) < 50 ? 'text-red-800' : 'text-ink/75'}`} title={t.departments[d] ? `${t.departments[d].students} students` : 'Too few students'}>{pct(t.departments[d]?.pct)}</td>)}
+                  {depts.map((d) => <td key={d} className={`sx-mono pr-3 text-right ${(t.departments[d]?.pct ?? 100) < 50 ? 'text-[#9b1226]' : 'text-ink/75'}`} title={t.departments[d] ? `${t.departments[d].students} students` : 'Too few students'}>{pct(t.departments[d]?.pct)}</td>)}
                 </tr>
               ))}
             </tbody>
@@ -81,7 +81,7 @@ export function StudentSkillDialog({ studentId, onClose }: { studentId: string; 
   }, [onClose]);
   return createPortal(
     <div className="fixed inset-0 z-[100] flex justify-end bg-white/70 backdrop-blur-sm" onClick={onClose}>
-      <aside role="dialog" aria-modal="true" aria-label="Skill-gap report" onClick={(e) => e.stopPropagation()} className="h-full w-full max-w-3xl overflow-y-auto border-l border-ink/[.12] bg-white p-6 sm:p-8">
+      <aside role="dialog" aria-modal="true" aria-label="Skill-gap report" onClick={(e) => e.stopPropagation()} className="h-full w-full max-w-3xl overflow-y-auto border-l border-[#e4e4ea] bg-white p-6 shadow-[-30px_0_80px_-40px_rgba(11,11,15,.35)] sm:p-8">
         <div className="flex items-start justify-between gap-4">
           <div>
             <p className="sx-eyebrow text-[.62rem] text-brand">Skill-gap report</p>
@@ -91,7 +91,7 @@ export function StudentSkillDialog({ studentId, onClose }: { studentId: string; 
           <button onClick={onClose} aria-label="Close" className="grid h-9 w-9 place-items-center rounded-full border border-ink/[.12] text-ink/70 hover:text-ink"><X className="h-4 w-4" /></button>
         </div>
         <div className="mt-6">
-          {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
+          {error && <p role="alert" className="text-sm text-[#9b1226]">{error}</p>}
           {!data && !error && <div className="flex justify-center py-16 text-ink/65"><Loader className="h-5 w-5 animate-spin" /></div>}
           {data && <SkillGapReport report={data.report} audience="recruiter" />}
         </div>

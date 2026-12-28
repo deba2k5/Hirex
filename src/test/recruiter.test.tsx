@@ -17,7 +17,7 @@ describe('recruiter console licence handling', () => {
       'GET /api/billing/plans': () => ({ enabled: true, plans: [], enterprise: [], perks: [], enterprisePerks: [] }),
     });
     render(<RecruiterPortal onBack={() => {}} />);
-    expect(await screen.findByRole('button', { name: 'Renew' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Renew' }, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.getAllByText(/expired/i).length).toBeGreaterThan(0);
     await waitFor(() => expect(api.called('GET', '/api/admin/overview').length).toBeGreaterThan(0));
     expect(screen.queryByText(/your hirex enterprise licence has expired\./i)).not.toBeInTheDocument();

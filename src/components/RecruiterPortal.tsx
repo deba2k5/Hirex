@@ -102,7 +102,7 @@ const STATUS: Record<string, { label: string; cls: string }> = {
   auto_submitted: { label: 'Auto-submitted', cls: 'border-signal-amber/40 bg-signal-amber/10 text-signal-amber' },
   in_progress: { label: 'In progress', cls: 'border-signal-blue/40 bg-signal-blue/10 text-signal-blue' },
   abandoned: { label: 'Exited', cls: 'border-ink/[.16] bg-paper-50 text-ink/60' },
-  pending_manual_review: { label: 'Manual review', cls: 'border-signal-red/40 bg-signal-red/10 text-signal-red' },
+  pending_manual_review: { label: 'Manual review', cls: 'border-signal-red/40 bg-[#fdecee] text-signal-red' },
   face_gate_pending: { label: 'Face check', cls: 'border-ink/[.16] bg-paper-50 text-ink/70' },
 };
 const statusOf = (s: string) => STATUS[s] ?? { label: s.replaceAll('_', ' '), cls: 'border-ink/[.16] bg-paper-50 text-ink/70' };
@@ -531,7 +531,7 @@ const RecruiterPortal = ({ onBack }: { onBack: () => void }) => {
           </div>
         </div>
 
-        {error && <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-signal-red/30 bg-signal-red/10 p-4 text-sm text-red-800">{error}<button onClick={() => setError('')} aria-label="Dismiss"><X className="h-4 w-4" /></button></div>}
+        {error && <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-signal-red/30 bg-[#fdecee] p-4 text-sm text-[#9b1226]">{error}<button onClick={() => setError('')} aria-label="Dismiss"><X className="h-4 w-4" /></button></div>}
 
 
         {tab === 'exams' && (
@@ -697,7 +697,7 @@ const RecruiterPortal = ({ onBack }: { onBack: () => void }) => {
                           <td className="px-4 py-3.5"><SectionCells c={c} /></td>
                           <td className="px-4 py-3.5"><Meter pct={c.averagePercentage} /></td>
                           <td className="px-4 py-3.5">
-                            {flags ? <span className="sx-mono inline-flex items-center gap-1 rounded-full border border-signal-red/30 bg-signal-red/10 px-2 py-0.5 text-[.7rem] text-signal-red"><ShieldAlert className="h-3 w-3" />{flags}</span> : <span className="sx-mono text-[.72rem] text-ink/45">0</span>}
+                            {flags ? <span className="sx-mono inline-flex items-center gap-1 rounded-full border border-signal-red/30 bg-[#fdecee] px-2 py-0.5 text-[.7rem] text-signal-red"><ShieldAlert className="h-3 w-3" />{flags}</span> : <span className="sx-mono text-[.72rem] text-ink/45">0</span>}
                           </td>
                           <td className="px-4 py-3.5">
                             <p className={`text-[.78rem] ${isLive(c) ? 'text-brand' : 'text-ink/65'}`}>{isLive(c) ? 'Online now' : ago(lastActivity(c) || c.createdAt)}</p>
@@ -733,7 +733,7 @@ const RecruiterPortal = ({ onBack }: { onBack: () => void }) => {
               animate={{ x: 0, opacity: 1 }}
               exit={{ x: 40, opacity: 0 }}
               transition={{ type: 'spring', stiffness: 380, damping: 36 }}
-              className="h-full w-full max-w-[640px] overflow-y-auto border-l border-ink/[.12] bg-white shadow-2xl"
+              className="h-full w-full max-w-[640px] overflow-y-auto border-l border-[#e4e4ea] bg-white shadow-[-30px_0_80px_-40px_rgba(11,11,15,.35)]"
               onClick={(event) => event.stopPropagation()}
             >
               <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-ink/[.09] bg-white/90 px-6 py-4 backdrop-blur">
@@ -827,7 +827,7 @@ const RecruiterPortal = ({ onBack }: { onBack: () => void }) => {
                 <div className="rounded-xl border border-signal-red/20 p-4">
                   <p className="text-[.85rem] text-ink">Danger zone</p>
                   <p className="mt-1 text-[.75rem] text-ink/60">Deletes this candidate, their face enrollment and every attempt, recording and report. This cannot be undone.</p>
-                  <button onClick={() => void deleteCandidate()} className="mt-3 inline-flex h-9 items-center gap-2 rounded-full border border-signal-red/40 px-4 text-[.78rem] text-signal-red transition hover:bg-signal-red/10"><Trash2 className="h-3.5 w-3.5" />Delete candidate</button>
+                  <button onClick={() => void deleteCandidate()} className="mt-3 inline-flex h-9 items-center gap-2 rounded-full border border-signal-red/40 px-4 text-[.78rem] text-signal-red transition hover:bg-[#fdecee]"><Trash2 className="h-3.5 w-3.5" />Delete candidate</button>
                 </div>
               </div>
             </motion.aside>
