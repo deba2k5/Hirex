@@ -11,6 +11,9 @@ before(async () => {
 after(async () => api?.close());
 
 const DAY = 86_400_000;
+/** Consent to every notice, as the candidate app asks before recording (needed once #46's consent checks are in). */
+const consentAll = (user) => api.db.collection('consentRecords').insertMany(['camera', 'microphone', 'recording', 'face_enrollment']
+  .map((notice) => ({ userId: user._id, notice, version: '2026-12-28', choice: 'accepted', at: new Date() })));
 const sign = (orderId, paymentId) => crypto.createHmac('sha256', 'fake-secret').update(`${orderId}|${paymentId}`).digest('hex');
 const daysLeft = (d) => Math.round((new Date(d) - Date.now()) / DAY);
 
@@ -66,6 +69,7 @@ test('two plans paid at once both add their time', dbTest, async () => {
 
 test('face enrollment checks the embedding and happens once until a recruiter clears it', dbTest, async () => {
   const cand = await api.candidate();
+  await consentAll(cand);
   const face = Array.from({ length: 128 }, (_, i) => i / 1000);
   assert.equal((await api.call('POST', '/api/face/enroll', { embedding: [1, 2, 3] }, cand)).status, 400);
   assert.equal((await api.call('POST', '/api/face/enroll', { embedding: face.map(() => Number.NaN) }, cand)).status, 400);

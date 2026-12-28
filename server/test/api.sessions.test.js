@@ -14,6 +14,10 @@ before(async () => {
 });
 after(async () => api?.close());
 
+/** Consent to every notice, as the candidate app asks before recording (needed once #46's consent checks are in). */
+const consentAll = (user) => api.db.collection('consentRecords').insertMany(['camera', 'microphone', 'recording', 'face_enrollment']
+  .map((notice) => ({ userId: user._id, notice, version: '2026-12-28', choice: 'accepted', at: new Date() })));
+
 const mcq = (round, extra = {}) => ({ _id: new ObjectId(), companyId: company._id, round, qtype: 'mcq', prompt: 'Pick B', options: ['A', 'B'], correctAnswer: 'B', points: 1, ...extra });
 
 test('a free-trial candidate gets one attempt per section; Pro retakes freely', dbTest, async () => {
@@ -100,6 +104,7 @@ test('code is judged only for questions on the session\'s own paper, and only wh
 
 test('recording uploads with a malformed question id are refused before anything is stored', dbTest, async () => {
   const cand = await api.candidate();
+  await consentAll(cand);
   const { body: { sessionId } } = await api.call('POST', '/api/exam/sessions', { section: 'english' }, cand);
   const media = Buffer.from('fake-webm').toString('base64');
   for (const path of ['speaking-recordings', 'voice-recordings']) {
@@ -118,6 +123,7 @@ test('recording uploads with a malformed question id are refused before anything
 
 test('deleting a candidate removes their sessions, answers and recordings', dbTest, async () => {
   const cand = await api.candidate();
+  await consentAll(cand);
   const { body: { sessionId } } = await api.call('POST', '/api/exam/sessions', { section: 'english' }, cand);
   await api.call('POST', `/api/exam/sessions/${sessionId}/speaking-recordings`, { questionId: String(new ObjectId()), mediaBase64: 'AAAA', contentType: 'video/webm' }, cand);
   await api.call('POST', `/api/exam/sessions/${sessionId}/violations`, { type: 'tab', severity: 'warning', message: 'left the tab', snapshotBase64: 'AAAA' }, cand);
