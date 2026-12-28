@@ -6,13 +6,14 @@ import ExamReportsPage from './ExamReportsPage';
 import ExamReport from './ExamReport';
 import FaceCheckStep from './FaceCheckStep';
 import SystemCheck from './SystemCheck';
+import SkillGapPage from '@/components/skills/SkillGapPage';
 import ConsentGate from '@/components/privacy/ConsentGate';
 
 interface CandidateFlowProps {
   onBack: () => void;
 }
 
-type Step = 'select_company' | 'face_check' | 'exam' | 'reports' | 'report' | 'system_check';
+type Step = 'select_company' | 'face_check' | 'exam' | 'reports' | 'report' | 'system_check' | 'skills';
 
 /** Orchestrates company selection -> continuously-proctored exam. */
 const CandidateFlow = ({ onBack }: CandidateFlowProps) => {
@@ -35,6 +36,7 @@ const CandidateFlow = ({ onBack }: CandidateFlowProps) => {
         onBack={onBack}
         onReports={() => setStep('reports')}
         onSystemCheck={() => setStep('system_check')}
+        onSkills={() => setStep('skills')}
         onOpenReport={(id) => {
           setSessionId(id);
           setStep('report');
@@ -48,6 +50,7 @@ const CandidateFlow = ({ onBack }: CandidateFlowProps) => {
   }
 
   if (step === 'system_check') return <SystemCheck onBack={() => setStep('select_company')} />;
+  if (step === 'skills') return <SkillGapPage onBack={() => setStep('select_company')} onPractice={() => setStep('select_company')} />;
 
   if (step === 'face_check' && sessionId) {
     // the notices come before any camera or microphone is opened

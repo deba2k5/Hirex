@@ -46,6 +46,17 @@ The **Placement** tab in the recruiter console gives a college's placement cell 
 - **Export CSV:** the drive's students with stage scores, status and any recruiter decision.
 - **Audit:** `drive.create`, `drive.update`, `drive.delete`, `drive.include`, `drive.exclude`, `drive.decision_clear`, `drive.publish`, `drive.reopen`.
 
+## Skill-gap reports
+
+- **For students:** **Skill gaps** in the candidate header shows the student's score in every topic across their finished attempts, with the three topics to work on next, the weakest subtopics in each, a link to practise that section, and their strengths.
+- **For recruiters:** select a student's name in **Placement → Students** to open their report. **Topic gaps** on the same page shows the weakest topics for the filtered students, overall and by department.
+- **What counts:**
+  - A topic is a question's category within its section. Subtopics roll up into it.
+  - Scores use the effective mark, so a reviewer's override wins.
+  - A scheduled exam counts only once its answer key is open, so a report never hints at answers early.
+  - A topic needs at least 3 answered questions before it is called a gap or a strength.
+- **Comparison:** a student is compared with their department, or with the whole institution when the department has fewer than 5 other students with results. A cohort figure appears only when at least 5 other students have answered that topic, so no one student's result can be read from it. Students outside an institution see their own scores without a comparison.
+
 ## API
 
 All routes need a recruiter token. An institution's recruiters see only their institution.
@@ -57,3 +68,6 @@ All routes need a recruiter token. An institution's recruiters see only their in
 - `GET | PUT | DELETE /api/placement/drives/:id`
 - `POST /api/placement/drives/:id/decisions` with `{ email, decision: 'include' | 'exclude' | null, note }`
 - `POST /api/placement/drives/:id/publish`, `POST /api/placement/drives/:id/reopen`
+- `GET /api/skills/me` (candidate): the student's own report
+- `GET /api/placement/students/:id/skill-gap` (recruiter)
+- `GET /api/placement/skill-gaps?branch=&batch=&minCgpa=&maxCgpa=&status=&q=` (recruiter): topic averages by department
