@@ -16,7 +16,8 @@
     "preview": "vite preview",
     "start": "node server/local.js",
     "loadtest": "node loadtest/candidates.mjs",
-    "test": "node --test \"server/test/*.test.js\""
+    "test": "node --test \"server/test/*.test.js\"",
+    "verify:restore": "node scripts/verify-restore.mjs"
   },
   "dependencies": {
     "@codemirror/lang-cpp": "^6.0.3",
