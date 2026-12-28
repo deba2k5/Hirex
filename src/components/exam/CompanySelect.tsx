@@ -5,6 +5,7 @@ import { apiGet, apiPost } from '@/lib/api';
 import { useAuthProfile } from '@/hooks/useAuthProfile';
 import AppHeader, { HeaderButton } from '@/components/shell/AppHeader';
 import UpgradeDialog from '@/components/billing/UpgradeDialog';
+import PrivacyDialog from '@/components/privacy/PrivacyDialog';
 import { billingApi, type ProStatus, type TrialStatus } from '@/lib/billing';
 import { ApiError } from '@/lib/api';
 import { Reveal, SpotlightCard } from '@/components/landing/motion';
@@ -132,6 +133,7 @@ function Ring({ value, size = 132 }: { value: number; size?: number }) {
 const CompanySelect = ({ onSessionReady, onBack, onReports, onOpenReport }: CompanySelectProps) => {
   const { profile } = useAuthProfile();
   const [starting, setStarting] = useState<Section | null>(null);
+  const [privacyOpen, setPrivacyOpen] = useState(false);
   const [error, setError] = useState('');
   const [durations, setDurations] = useState<Record<string, number>>({});
   const [reports, setReports] = useState<ReportRow[]>([]);
@@ -216,8 +218,10 @@ const CompanySelect = ({ onSessionReady, onBack, onReports, onOpenReport }: Comp
           ? <HeaderButton onClick={() => setUpgrade({ open: true })}><span className="text-volt">Pro</span></HeaderButton>
           : payEnabled && <HeaderButton onClick={() => setUpgrade({ open: true })}><span className="text-volt">Go Pro</span></HeaderButton>}
         <HeaderButton onClick={onReports}>My reports</HeaderButton>
+        <HeaderButton onClick={() => setPrivacyOpen(true)}>Your data</HeaderButton>
         <HeaderButton onClick={onBack}>Log out</HeaderButton>
       </AppHeader>
+      <PrivacyDialog open={privacyOpen} onClose={() => setPrivacyOpen(false)} onDeleted={onBack} />
       <UpgradeDialog open={upgrade.open} reason={upgrade.reason} pro={pro} onClose={() => setUpgrade({ open: false })} onUpgraded={(p) => { setPro(p); void loadBilling(); }} />
 
       <main className="mx-auto max-w-[1120px] px-5 pt-16 sm:px-8 lg:pt-24">

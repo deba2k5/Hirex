@@ -22,7 +22,7 @@ const QuestionNavigator = ({ questions, currentIndex, answers, onSelect }: Quest
   }, new Map());
 
   return (
-    <Card className="hirex-card lg:sticky lg:top-20 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto">
+    <Card role="navigation" aria-label="Questions" className="hirex-card lg:sticky lg:top-20 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto">
       <CardHeader>
         <CardTitle className="text-white text-base">Questions and sections</CardTitle>
         <p className="text-xs text-white/55">{Object.keys(answers).filter((id) => answers[id]?.trim()).length} answered · {questions.length - Object.keys(answers).filter((id) => answers[id]?.trim()).length} left</p>
@@ -35,7 +35,7 @@ const QuestionNavigator = ({ questions, currentIndex, answers, onSelect }: Quest
             </div>
             {subtopics.map((subtopic) => (
               <div key={`${topic}-${subtopic.subtopic}`} className="space-y-1">
-                <p className="text-[11px] text-white/40">{subtopic.subtopic} · {subtopic.indexes.filter((index) => answers[questions[index].id]?.trim()).length}/{subtopic.indexes.length}</p>
+                <p className="text-[11px] text-white/55">{subtopic.subtopic} · {subtopic.indexes.filter((index) => answers[questions[index].id]?.trim()).length}/{subtopic.indexes.length}</p>
                 <div className="grid grid-cols-5 gap-1">
                   {subtopic.indexes.map((index) => {
                     const answered = Boolean(answers[questions[index].id]?.trim());
@@ -46,6 +46,7 @@ const QuestionNavigator = ({ questions, currentIndex, answers, onSelect }: Quest
                         onClick={() => onSelect(index)}
                         className={`flex items-center justify-center rounded px-1 py-1 text-xs ${currentIndex === index ? 'bg-blue-600 text-white' : answered ? 'bg-green-900/60 text-ivory' : 'bg-white/[.06] text-white/55 hover:bg-slate-700'}`}
                         aria-label={`Question ${index + 1}${answered ? ', answered' : ', unanswered'}`}
+                        aria-current={currentIndex === index ? 'step' : undefined}
                       >
                         {answered ? <CheckCircle2 className="w-3 h-3 mr-0.5" /> : <Circle className="w-3 h-3 mr-0.5" />}{index + 1}
                       </button>

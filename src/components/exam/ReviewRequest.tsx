@@ -46,7 +46,7 @@ export default function ReviewRequestControl({ sessionId, questionId, existing, 
       <textarea id={`review-${questionId}`} value={message} onChange={(e) => setMessage(e.target.value)} rows={3} maxLength={2000} className="w-full rounded-xl border border-white/10 bg-ink-950 px-3 py-2 text-sm text-ivory outline-none focus:border-volt/50" />
       <div className="flex items-center gap-2">
         <button type="submit" disabled={busy || message.trim().length < 10} className="lx-btn-gold inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-[12px] disabled:opacity-40">{busy && <Loader className="h-3.5 w-3.5 animate-spin" />} Send request</button>
-        <button type="button" onClick={() => setOpen(false)} className="text-[12px] text-white/45 hover:text-ivory">Cancel</button>
+        <button type="button" onClick={() => setOpen(false)} className="text-[12px] text-white/55 hover:text-ivory">Cancel</button>
       </div>
       {error && <p role="alert" className="text-[12px] text-red-200">{error}</p>}
     </form>

@@ -5,6 +5,7 @@ import ExamRunner from './ExamRunner';
 import ExamReportsPage from './ExamReportsPage';
 import ExamReport from './ExamReport';
 import FaceCheckStep from './FaceCheckStep';
+import ConsentGate from '@/components/privacy/ConsentGate';
 
 interface CandidateFlowProps {
   onBack: () => void;
@@ -45,7 +46,12 @@ const CandidateFlow = ({ onBack }: CandidateFlowProps) => {
   }
 
   if (step === 'face_check' && sessionId) {
-    return <FaceCheckStep sessionId={sessionId} onCleared={openExam} onCancel={leaveFaceCheck} />;
+    // the notices come before any camera or microphone is opened
+    return (
+      <ConsentGate notices={['camera', 'microphone', 'recording']} onCancel={leaveFaceCheck}>
+        <FaceCheckStep sessionId={sessionId} onCleared={openExam} onCancel={leaveFaceCheck} />
+      </ConsentGate>
+    );
   }
 
   if (step === 'exam' && sessionId) {

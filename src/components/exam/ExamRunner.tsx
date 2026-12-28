@@ -153,12 +153,17 @@ const ExamRunner = ({ sessionId, onExamComplete }: ExamRunnerProps) => {
       if (!canvasRef.current) canvasRef.current = document.createElement('canvas');
       const snapshotBase64 = videoRef.current ? captureBase64Jpeg(videoRef.current, canvasRef.current) : null;
 
-      await apiPost(`/api/exam/sessions/${sessionId}/violations`, {
+      const saved = await apiPost<{ ok: boolean; exempt?: boolean }>(`/api/exam/sessions/${sessionId}/violations`, {
         type: violation.type,
         severity: violation.severity,
         message: violation.message,
         snapshotBase64,
-      });
+      }).catch(() => null);
+      // approved assistive technology: the server noted it, but it is not a flag and never ends the exam
+      if (saved?.exempt) {
+        setLiveViolations((prev) => prev.filter((v) => v !== violation));
+        return;
+      }
 
       const policyResult = violationPolicy.current.record();
       if (policyResult.shouldAutoSubmit) {

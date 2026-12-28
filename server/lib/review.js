@@ -15,7 +15,11 @@ export const aiMarked = (question) => question?.qtype !== 'mcq';
 /** A candidate may ask for a review once their result is final and visible to them. */
 export function canRequestReview(session, now = Date.now()) {
   if (!session || !DONE.includes(session.status)) return false;
-  if (session.section === 'scheduled' && session.deadlineAt && now <= new Date(session.deadlineAt).getTime() + WINDOW_GRACE_MS) return false;
+  if (session.section === 'scheduled') {
+    // keys and marks stay closed until the last accommodated candidate has finished too
+    const closes = Math.max(session.deadlineAt ? new Date(session.deadlineAt).getTime() : 0, session.keyRevealAt ? new Date(session.keyRevealAt).getTime() : 0);
+    if (closes && now <= closes + WINDOW_GRACE_MS) return false;
+  }
   return true;
 }
 
