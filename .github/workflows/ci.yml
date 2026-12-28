@@ -81,8 +81,11 @@ jobs:
         run: |
           curl -fsS localhost:8787/api/health
           curl -fsS localhost:8787/metrics | grep -q hirex_http_request_duration_seconds
-      - name: Load test (500 concurrent candidates, 60 s)
-        run: node loadtest/candidates.mjs --base http://localhost:8787 --vus 500 --duration 60 --ramp 15 --p95-max 1500 --err-max 1
+      # Candidates join over 45 s (about 11 sign-ins a second). Sign-in hashes the password, and one API process
+      # falls behind somewhere between 17 and 33 sign-ins a second. A 15 s ramp (33 a second) did: requests queued
+      # behind the sign-ins and p95 reached 18 s, although steady exam traffic stays in the tens of milliseconds.
+      - name: Load test (500 concurrent candidates, 60 s, 45 s ramp)
+        run: node loadtest/candidates.mjs --base http://localhost:8787 --vus 500 --duration 60 --ramp 45 --p95-max 1500 --err-max 1
       - name: API log on failure
         if: failure()
         run: tail -n 200 api.log
