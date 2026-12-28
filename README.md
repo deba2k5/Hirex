@@ -28,7 +28,7 @@ The scores and events in these screenshots are sample data.
 
 ## Features
 
-- Candidate registration, login, practice sessions, and reports.
+- Candidate registration, login (email and password, or Auth0), practice sessions, and reports.
 - Practice assessments in English, aptitude, technical, coding, and interview sections.
 - Recruiter portal for candidate progress, reports, and integrity events.
 - Scheduled exams with uploaded question papers, candidate assignment, reminders, and results.
@@ -120,6 +120,7 @@ See `.env.example` for local development and `.env.docker.example` for Docker. C
 | `VITE_API_BASE_URL` | Optional | API origin when web and API are hosted separately |
 | `APP_URL` | Optional | Portal URL included in scheduled-exam email |
 | `SMTP_*` or `RESEND_API_KEY` | Optional | Scheduled-exam email delivery |
+| `AUTH0_DOMAIN`, `AUTH0_CLIENT_ID`, `AUTH0_CLIENT_SECRET` | Optional | Candidate sign-in with Auth0; see `docs/AUTH0.md` |
 | `FACE_GATE_SCHEDULED` | Optional | `off` lets scheduled exams open without the face check (default `on`) |
 
 Configure production values in the deployment provider's secret store. Never commit real API keys, database credentials, payment secrets, or candidate data.

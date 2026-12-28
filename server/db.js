@@ -78,6 +78,7 @@ export async function closeDb() {
 export async function ensureIndexes(db) {
   const specs = [
     ['users', { email: 1 }, { unique: true, sparse: true }],
+    ['users', { 'auth0.issuer': 1, 'auth0.sub': 1 }, { unique: true, sparse: true }],
     ['users', { role: 1, createdAt: -1 }],
     ['users', { lastSeenAt: -1 }],
     ['examSessions', { userId: 1, companyId: 1, currentRound: 1, status: 1, createdAt: -1 }],

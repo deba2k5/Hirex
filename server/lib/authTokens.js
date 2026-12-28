@@ -4,7 +4,7 @@
 import crypto from 'node:crypto';
 import { ObjectId } from 'mongodb';
 
-export const TTL = { verify_email: 24 * 3600_000, reset_password: 30 * 60_000, sso_login: 2 * 60_000 };
+export const TTL = { verify_email: 24 * 3600_000, reset_password: 30 * 60_000, sso_login: 2 * 60_000, auth0_login: 2 * 60_000 };
 const hash = (raw) => crypto.createHash('sha256').update(String(raw)).digest('hex');
 
 let indexed = null;

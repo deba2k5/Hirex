@@ -13,6 +13,10 @@ export interface Profile {
   enrollmentStatus: 'pending' | 'in_progress' | 'completed';
   /** false only for accounts that have not confirmed their email yet */
   emailVerified?: boolean;
+  /** signed in through Auth0 */
+  auth0?: boolean;
+  /** false for an Auth0 sign-up that has not filled in its college details yet */
+  profileComplete?: boolean;
 }
 
 interface AuthProfileState {

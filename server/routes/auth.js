@@ -183,6 +183,26 @@ router.post('/heartbeat', requireAuth, asyncHandler(async (req, res) => {
   res.json({ ok: true });
 }));
 
+// A candidate fills in or corrects their profile (Auth0 sign-ups start without one).
+router.put('/profile', requireAuth, asyncHandler(async (req, res) => {
+  if (req.role !== 'candidate') return res.status(403).json({ error: 'forbidden' });
+  const field = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+  const update = {
+    displayName: field(req.body?.name, 80),
+    year: field(req.body?.year, 20),
+    department: field(req.body?.department, 80),
+    enrollmentNo: field(req.body?.enrollmentNo, 40),
+  };
+  if (Object.values(update).some((v) => !v)) {
+    return res.status(400).json({ error: 'invalid_input', detail: 'Name, year, department and enrollment number are all required.' });
+  }
+  const db = await getDb();
+  const users = db.collection('users');
+  const r = await users.updateOne({ _id: new ObjectId(req.userId), role: 'candidate' }, { $set: { ...update, updatedAt: new Date() } });
+  if (!r.matchedCount) return res.status(404).json({ error: 'not_found' });
+  res.json({ user: toUserDto(await users.findOne({ _id: new ObjectId(req.userId) })) });
+}));
+
 router.get('/me', requireAuth, asyncHandler(async (req, res) => {
   const db = await getDb();
   const user = await db.collection('users').findOne({ _id: new ObjectId(req.userId) });

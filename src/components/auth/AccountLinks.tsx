@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Loader, XCircle } from 'lucide-react';
-import { accountApi, SSO_ERRORS, type AccountLink } from '@/lib/account';
+import { accountApi, AUTH0_ERRORS, SSO_ERRORS, type AccountLink } from '@/lib/account';
 import { setToken } from '@/lib/api';
 
 const clearParams = () => window.history.replaceState(null, '', window.location.pathname);
@@ -21,6 +21,9 @@ export default function AccountLinks({ link, onDone, onRecruiter }: {
   const [message, setMessage] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
+  // the parent passes a new onDone each render; a ref keeps the one-time exchange from running twice
+  const onDoneRef = useRef(onDone);
+  onDoneRef.current = onDone;
 
   useEffect(() => {
     if (link.key === 'verify') {
@@ -31,6 +34,13 @@ export default function AccountLinks({ link, onDone, onRecruiter }: {
       accountApi.ssoExchange(link.value)
         .then((r) => { setToken(r.token); clearParams(); onRecruiter(); })
         .catch((e) => { setState('error'); setMessage(e instanceof Error ? e.message : 'Sign-in failed.'); });
+    } else if (link.key === 'auth0_code') {
+      accountApi.auth0Exchange(link.value)
+        .then((r) => { setToken(r.token); clearParams(); onDoneRef.current(); })
+        .catch((e) => { setState('error'); setMessage(e instanceof Error ? e.message : 'Sign-in failed.'); });
+    } else if (link.key === 'auth0_error') {
+      setState('error');
+      setMessage(AUTH0_ERRORS[link.value] ?? 'Sign-in with Auth0 did not work. Please try again.');
     } else if (link.key === 'sso_error') {
       setState('error');
       setMessage(SSO_ERRORS[link.value] ?? 'Single sign-on did not work. Please try again.');

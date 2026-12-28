@@ -1,9 +1,10 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ArrowLeft, Building2, Eye, EyeOff, GraduationCap, IdCard, KeyRound, Lock, Mail, ShieldCheck, User as UserIcon, Video, FileCheck2 } from 'lucide-react';
 import { apiPost, setToken } from '@/lib/api';
 import { BrandMark } from '@/components/landing/brand';
 import ForgotPassword from './ForgotPassword';
+import { accountApi } from '@/lib/account';
 
 interface AuthGateProps {
   onBack: () => void;
@@ -40,6 +41,8 @@ const AuthGate = ({ onBack, onAuthenticated }: AuthGateProps) => {
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [forgot, setForgot] = useState(false);
+  const [auth0, setAuth0] = useState(false);
+  useEffect(() => { void accountApi.auth0Enabled().then(setAuth0); }, []);
 
   const isSignupValid =
     name.trim() &&
@@ -131,6 +134,22 @@ const AuthGate = ({ onBack, onAuthenticated }: AuthGateProps) => {
             </div>
 
             {forgot ? <div className="mt-7"><ForgotPassword initialEmail={email} onBack={() => setForgot(false)} /></div> : (
+            <>
+            {auth0 && (
+              <div className="mt-6">
+                <button
+                  type="button"
+                  onClick={() => accountApi.auth0Start(mode)}
+                  className="lx-btn-glass flex h-12 w-full items-center justify-center gap-2 rounded-full text-[.9rem] text-ivory"
+                >
+                  <KeyRound className="h-4 w-4" aria-hidden="true" />
+                  {mode === 'signup' ? 'Sign up with Auth0' : 'Continue with Auth0'}
+                </button>
+                <p className="mt-4 flex items-center gap-3 text-[.72rem] uppercase tracking-[.14em] text-white/35">
+                  <span className="h-px flex-1 bg-white/10" />or with email<span className="h-px flex-1 bg-white/10" />
+                </p>
+              </div>
+            )}
             <form
               className="mt-6 space-y-4"
               onSubmit={(e) => {
@@ -202,6 +221,7 @@ const AuthGate = ({ onBack, onAuthenticated }: AuthGateProps) => {
                 {isLoading ? 'Please wait…' : mode === 'signup' ? 'Create account' : 'Sign in'}
               </button>
             </form>
+            </>
             )}
           </div>
         </div>
