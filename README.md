@@ -52,6 +52,10 @@ The scores and events in these screenshots are sample data.
 
 The repository also contains `exam_proctor.py`, a standalone Python/OpenCV face-monitoring utility. It is separate from the web API's exam flow.
 
+The diagram below shows how these parts work together, with a screenshot of each: sign-in, the API, MongoDB, Docker, the AI interview and the face mesh that runs in the browser. [docs/SYSTEM_DESIGN.md](docs/SYSTEM_DESIGN.md) walks through it section by section, and the editable source is an [Excalidraw scene](docs/diagrams/hirex-system-design.excalidraw).
+
+![Hirex system design: request path, auth, backend, MongoDB, AI interview, face mesh, Docker, code rounds and recruiter operations](docs/diagrams/hirex-system-design.webp)
+
 ## Requirements
 
 - Node.js 24 (the version used by CI) and npm.
