@@ -22,6 +22,7 @@ import { recordAudit } from '../lib/audit.js';
 import { accommodationDto, personalDeadline, readAccommodation, refreshKeyReveal } from '../lib/accommodations.js';
 import { log } from '../lib/logger.js';
 import { GATE_PENDING, rejoinStatus, scheduledFaceGateOn } from '../lib/faceGate.js';
+import { countingFlags } from '../lib/flags.js';
 import { examScope, recruiterScope, studentScope } from '../lib/orgs.js';
 import { EXPORT_ROW_LIMIT, exportFileName, filterRoster, rosterCsv, safeFileBase, sortRoster } from '../lib/examExport.js';
 import { examCalendar } from '../lib/calendar.js';
@@ -336,7 +337,7 @@ async function buildRoster(db, exam) {
     : await db.collection('users').find({ _id: { $in: exam.audience?.userIds ?? [] }, role: 'candidate', ...orgScope }).project({ email: 1, displayName: 1, department: 1, enrollmentNo: 1 }).toArray();
   const sessionIds = sessions.map((s) => s._id);
   const flags = sessionIds.length
-    ? await db.collection('violations').aggregate([{ $match: { sessionId: { $in: sessionIds } } }, { $group: { _id: '$sessionId', n: { $sum: 1 } } }]).toArray()
+    ? await db.collection('violations').aggregate([{ $match: countingFlags({ sessionId: { $in: sessionIds } }) }, { $group: { _id: '$sessionId', n: { $sum: 1 } } }]).toArray()
     : [];
   const flagsBy = new Map(flags.map((f) => [String(f._id), f.n]));
   const sessionByUser = new Map(sessions.map((s) => [String(s.userId), s]));

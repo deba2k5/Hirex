@@ -10,6 +10,7 @@ import { getDb, getSnapshotBucket, getRecordingBucket } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
 import { isValidEmbedding, euclideanDistance, THRESHOLD } from '../lib/faceMatch.js';
 import { GATE_PENDING, GATE_REVIEW, MAX_FACE_GATE_ATTEMPTS, gateOutcome, heldAtGate } from '../lib/faceGate.js';
+import { cleanNote, flagDto } from '../lib/flags.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
 import { promptText } from '../lib/prompts.js';
 import { sessionQuestionIds, sessionQuestions } from '../lib/questionSet.js';
@@ -77,6 +78,8 @@ function toSessionDto(s) {
     examTitle: s.examTitle ?? null,
     scheduledExamId: s.scheduledExamId ? String(s.scheduledExamId) : null,
     deadlineAt: s.deadlineAt ?? null,
+    // a practice round's clock runs from here, so a reload or a dropped connection resumes with the time actually left
+    roundStartedAt: s.roundStartedAt ?? s.startedAt ?? null,
     serverNow: new Date(),
   };
 }
@@ -116,7 +119,7 @@ router.get('/sessions/:id/report', requireAuth, loadOwnedSession, asyncHandler(a
       _id: 1, round: 1, prompt: 1, category: 1, subtopic: 1, points: 1, correctAnswer: 1, sessionId: 1,
     }).sort({ _id: 1 }).toArray(),
     req.db.collection('examResponses').find({ sessionId: session._id }).sort({ createdAt: 1 }).toArray(),
-    req.db.collection('violations').find({ sessionId: session._id }).project({ type: 1, severity: 1, message: 1, createdAt: 1 }).sort({ createdAt: 1 }).toArray(),
+    req.db.collection('violations').find({ sessionId: session._id }).project({ type: 1, severity: 1, message: 1, createdAt: 1, review: 1, explanation: 1 }).sort({ createdAt: 1 }).toArray(),
   ]);
   // Voice interview: the latest transcript + AI grade per question, and the parsed CV.
   const isInterview = rounds.includes('technical_interview');
@@ -201,7 +204,7 @@ router.get('/sessions/:id/report', requireAuth, loadOwnedSession, asyncHandler(a
       // scheduled exam still running for others: no per-question breakdown yet (it would reveal the key)
       topicSummary: isScheduled(session) && !ended ? [] : [...summary.values()],
       questions: isScheduled(session) && !ended ? [] : questionReport,
-      violations,
+      violations: violations.map(flagDto),
       cv: cv
         ? { fileName: cv.fileName ?? null, profile: cv.profile ?? null, skills: cv.profile?.skills?.length ? cv.profile.skills : cv.keywords ?? [], aiGenerated: Boolean(cv.aiGenerated) }
         : null,
@@ -756,7 +759,7 @@ router.post('/sessions/:id/round-score', requireAuth, loadOwnedSession, requireG
   const nextRound = isStandaloneCoding ? null : (nextIndex < ROUND_ORDER.length ? ROUND_ORDER[nextIndex] : null);
 
   if (nextRound) {
-    await req.db.collection('examSessions').updateOne({ _id: req.session._id }, { $set: { currentRound: nextRound } });
+    await req.db.collection('examSessions').updateOne({ _id: req.session._id }, { $set: { currentRound: nextRound, roundStartedAt: new Date() } });
   } else {
     const updated = await req.db.collection('examSessions').findOne({ _id: req.session._id });
     const overallPct = isStandaloneCoding
@@ -785,6 +788,21 @@ router.post('/sessions/:id/auto-submit', requireAuth, loadOwnedSession, requireG
   );
   examSessions.inc({ section: s.section ?? s.currentRound ?? 'unknown', event: 'auto_submitted' });
   res.json({ ok: true });
+}));
+
+// The candidate explains one flag on their own attempt. It can be changed until a recruiter reviews the flag.
+router.put('/sessions/:id/flags/:flagId/explanation', requireAuth, loadOwnedSession, asyncHandler(async (req, res) => {
+  if (String(req.session.userId) !== String(req.userId)) return res.status(403).json({ error: 'forbidden' });
+  let flagId;
+  try { flagId = new ObjectId(req.params.flagId); } catch { return res.status(400).json({ error: 'invalid_flag' }); }
+  const text = cleanNote(req.body?.text, { required: true });
+  if (text === null) return res.status(400).json({ error: 'invalid_input', detail: 'Write your explanation (up to 1000 characters).' });
+  const flag = await req.db.collection('violations').findOne({ _id: flagId, sessionId: req.session._id });
+  if (!flag) return res.status(404).json({ error: 'flag_not_found' });
+  if (flag.review) return res.status(409).json({ error: 'already_reviewed', detail: 'A recruiter has already reviewed this flag.' });
+  const explanation = { text, at: new Date() };
+  await req.db.collection('violations').updateOne({ _id: flagId, review: { $exists: false } }, { $set: { explanation } });
+  res.json({ flag: flagDto({ ...flag, explanation }) });
 }));
 
 router.post('/sessions/:id/violations', requireAuth, loadOwnedSession, asyncHandler(async (req, res) => {

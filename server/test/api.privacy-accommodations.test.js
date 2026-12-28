@@ -146,7 +146,7 @@ test('retention purges old recordings and snapshots per organization, once, and 
 
   const results = await runRetention(api.db, buckets);
   const a = results.find((r) => r.orgId === String(orgA._id));
-  assert.deepEqual({ recordings: a.recordings, snapshots: a.snapshots }, { recordings: 1, snapshots: 2 });
+  assert.deepEqual({ recordings: a.recordings, snapshots: a.snapshots, faces: a.faces }, { recordings: 1, snapshots: 2, faces: 0 });
   const exists = async (bucket, id) => (await api.db.collection(`${bucket}.files`).countDocuments({ _id: id })) === 1;
   assert.equal(await exists('recordings', old.rec), false);
   assert.equal(await exists('snapshots', old.snap), false);
@@ -160,7 +160,7 @@ test('retention purges old recordings and snapshots per organization, once, and 
   assert.deepEqual(await runRetention(api.db, buckets), [], 'a second run finds nothing more');
   const trail = (await api.call('GET', '/api/admin/audit?action=retention.purge', undefined, recA)).body.events;
   assert.equal(trail.length, 1);
-  assert.deepEqual(trail[0].after, { recordings: 1, snapshots: 2, recordingsDays: 30, snapshotsDays: 7 });
+  assert.deepEqual(trail[0].after, { recordings: 1, snapshots: 2, faces: 0, recordingsDays: 30, snapshotsDays: 7, faceDays: null });
   assert.equal((await api.call('GET', '/api/admin/audit?action=retention.purge', undefined, await api.recruiter(orgB))).body.events.length, 0);
 });
 

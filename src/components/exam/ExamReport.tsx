@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { apiGet } from '@/lib/api';
 import { reviewsApi, type ReviewRequest } from '@/lib/reviews';
 import ReviewRequestControl from './ReviewRequest';
+import FlagList, { type Flag } from './FlagList';
 import { ArrowRight, Download, FileText, Mic, ShieldAlert, Sparkles } from 'lucide-react';
 
 interface TopicSummary {
@@ -22,7 +23,7 @@ interface Report {
   status: string; section: string | null; questionCount: number; answeredCount: number; unansweredCount: number;
   score: number; maxScore: number; percentage: number; durationSeconds: number | null;
   topicSummary: TopicSummary[]; questions: QuestionResult[];
-  violations: Array<{ type: string; severity: string; message: string }>;
+  violations: Flag[];
   cv?: { fileName: string | null; profile: CvProfile | null; skills: string[]; aiGenerated: boolean } | null;
   examTitle?: string | null;
   answersHidden?: boolean;
@@ -294,15 +295,8 @@ const ExamReport = ({ sessionId, onContinue }: { sessionId: string; onContinue: 
 
         {report.violations.length > 0 && (
           <Panel eyebrow="Integrity" title="Proctoring activity">
-            <ul className="divide-y divide-white/10">
-              {report.violations.map((item, index) => (
-                <li key={`${item.type}-${index}`} className="flex items-start gap-3 py-3 text-sm">
-                  <ShieldAlert className={`mt-0.5 h-4 w-4 shrink-0 ${item.severity === 'high' ? 'text-signal-red' : 'text-signal-amber'}`} />
-                  <span className="sx-mono w-40 shrink-0 text-xs text-white/45">{item.type.replace(/_/g, ' ')}</span>
-                  <span className="text-white/70">{item.message}</span>
-                </li>
-              ))}
-            </ul>
+            <p className="mb-2 text-[.8rem] text-white/50">If a flag has an innocent reason, explain it here. The recruiter reads your explanation before deciding.</p>
+            <FlagList flags={report.violations} sessionId={sessionId} mode="candidate" />
           </Panel>
         )}
 

@@ -14,6 +14,7 @@ import { billingApi } from '@/lib/billing';
 import { ApiError } from '@/lib/api';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Activity, ArrowUpRight, Bot, CalendarClock, Users, ChevronRight, Download, FileText, Loader, RefreshCw, Search, ShieldAlert, Trash2, UserCheck, X, CreditCard, Building2, Scale, ScrollText, Plug } from 'lucide-react';
+import FlagList, { type Flag } from './exam/FlagList';
 
 interface SessionSummary {
   id: string;
@@ -76,7 +77,7 @@ interface ReportSummary {
     maxScore: number;
     answeredCount: number;
     unansweredCount: number;
-    violations: Array<{ type: string; severity: string; message?: string }>;
+    violations: Flag[];
     questions?: ReportQuestion[];
     cv?: { fileName: string | null; profile: { name?: string; headline?: string; yearsExperience?: number } | null; skills: string[]; aiGenerated: boolean } | null;
   };
@@ -733,7 +734,7 @@ const RecruiterPortal = ({ onBack }: { onBack: () => void }) => {
                             {open && (
                               <div className="mt-4 border-t border-white/[.07] pt-4">
                                 {reportLoading && <p className="flex items-center gap-2 text-sm text-white/50"><Loader className="h-4 w-4 animate-spin" /> Loading report…</p>}
-                                {report && <ReportView report={report} />}
+                                {report && <ReportView report={report} sessionId={session.id} />}
                               </div>
                             )}
                           </div>
@@ -765,8 +766,10 @@ const RecruiterPortal = ({ onBack }: { onBack: () => void }) => {
   );
 };
 
-function ReportView({ report }: { report: ReportSummary['report'] }) {
+function ReportView({ report, sessionId }: { report: ReportSummary['report']; sessionId: string }) {
   const [showAll, setShowAll] = useState(false);
+  const [flags, setFlags] = useState(report.violations);
+  const counting = flags.filter((f) => f.review?.status !== 'dismissed').length;
   const questions = report.questions ?? [];
   const interview = questions.filter((q) => q.transcript);
   const others = questions.filter((q) => !q.transcript);
@@ -778,7 +781,7 @@ function ReportView({ report }: { report: ReportSummary['report'] }) {
           ['Score', `${report.percentage}%`, tone(report.percentage)],
           ['Raw', `${report.score}/${report.maxScore}`, 'text-ivory'],
           ['Answered', report.answeredCount, 'text-ivory'],
-          ['Flags', report.violations.length, report.violations.length ? 'text-signal-red' : 'text-volt'],
+          ['Flags', counting, counting ? 'text-signal-red' : 'text-volt'],
         ] as Array<[string, string | number, string]>).map(([k, v, cls]) => (
           <div key={k} className="rounded-lg border border-white/[.07] bg-ink-950/60 p-3">
             <p className="sx-eyebrow text-[.56rem] text-white/35">{k}</p>
@@ -787,14 +790,7 @@ function ReportView({ report }: { report: ReportSummary['report'] }) {
         ))}
       </div>
 
-      {report.violations.length > 0 && (
-        <ul className="space-y-1">
-          {report.violations.slice(0, 6).map((v, i) => (
-            <li key={i} className="flex items-start gap-2 text-[.75rem] text-white/60"><ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-signal-red" /><span><span className="text-signal-red">{v.severity}</span> · {v.message || v.type.replaceAll('_', ' ')}</span></li>
-          ))}
-          {report.violations.length > 6 && <li className="pl-5 text-[.7rem] text-white/35">+{report.violations.length - 6} more</li>}
-        </ul>
-      )}
+      {flags.length > 0 && <FlagList flags={flags} sessionId={sessionId} mode="recruiter" compact onChange={setFlags} />}
 
       {report.cv && (
         <div className="rounded-lg border border-volt/20 bg-volt/[.03] p-4">

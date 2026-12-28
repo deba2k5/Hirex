@@ -5,6 +5,7 @@ import { requireAuth, requireRole } from '../middleware/auth.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
 import { deleteCandidateData, deleteSessionData } from '../lib/deletion.js';
 import { GATE_REVIEW } from '../lib/faceGate.js';
+import { DECISIONS, cleanNote, countingFlags, flagDto } from '../lib/flags.js';
 import { instanceSnapshot } from '../lib/metrics.js';
 import { platformOnly, recruiterScope, studentScope } from '../lib/orgs.js';
 import { recordAudit } from '../lib/audit.js';
@@ -49,7 +50,7 @@ router.get('/overview', asyncHandler(async (req, res) => {
       examTitle: 1,
     }).sort({ createdAt: -1 }).toArray(),
   ]);
-  const violations = await db.collection('violations').find(scopedIds ? { sessionId: { $in: sessions.map((x) => x._id) } } : { demo: { $ne: true } }).project({ sessionId: 1 }).toArray();
+  const violations = await db.collection('violations').find(countingFlags(scopedIds ? { sessionId: { $in: sessions.map((x) => x._id) } } : { demo: { $ne: true } })).project({ sessionId: 1 }).toArray();
 
   const violationsBySession = new Map();
   for (const violation of violations) {
@@ -148,6 +149,30 @@ router.delete('/candidates/:id/face', asyncHandler(async (req, res) => {
   await db.collection('users').updateOne({ _id: userId }, { $set: { faceEnrolled: false, enrollmentStatus: 'pending', updatedAt: new Date() } });
   await recordAudit(db, req, { action: 'candidate.face_reset', orgId: candidate.orgId, target: { type: 'candidate', id: userId, label: candidate.email } });
   res.json({ ok: true });
+}));
+
+// Confirms or dismisses one integrity flag, with an optional note. A dismissed flag stops counting.
+router.post('/flags/:id/review', asyncHandler(async (req, res) => {
+  const flagId = parseObjectId(req.params.id);
+  if (!flagId) return res.status(400).json({ error: 'invalid_flag' });
+  const decision = req.body?.decision;
+  if (!DECISIONS.includes(decision)) return res.status(400).json({ error: 'invalid_input', detail: 'decision must be "confirmed" or "dismissed".' });
+  const note = cleanNote(req.body?.note, { required: decision === 'dismissed' });
+  if (note === null) return res.status(400).json({ error: 'invalid_input', detail: 'Say why the flag is dismissed (up to 1000 characters).' });
+  const db = await getDb();
+  const flag = await db.collection('violations').findOne({ _id: flagId });
+  const candidate = flag && await db.collection('users').findOne({ _id: flag.userId, role: 'candidate', ...studentScope(req) }, { projection: { _id: 1, email: 1 } });
+  if (!candidate) return res.status(404).json({ error: 'flag_not_found' });
+  const review = { status: decision, note, by: req.userId, at: new Date() };
+  await db.collection('violations').updateOne({ _id: flagId }, { $set: { review } });
+  await recordAudit(db, req, {
+    action: `flag.${decision}`,
+    target: { type: 'flag', id: flagId, label: `${flag.type} · ${candidate.email}` },
+    before: flag.review ? { status: flag.review.status } : null,
+    after: { status: decision },
+    note: note || undefined,
+  });
+  res.json({ flag: flagDto({ ...flag, review }) });
 }));
 
 // Opens an exam held at the face gate, once the recruiter has confirmed who the candidate is.

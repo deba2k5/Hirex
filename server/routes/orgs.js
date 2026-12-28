@@ -128,13 +128,13 @@ rec.post('/join-code', activeOnly, asyncHandler(async (req, res) => {
   res.json({ joinCode: code });
 }));
 
-// Data retention: how long recordings and proctoring snapshots are kept after an attempt ends.
+// Data retention: how long recordings, proctoring snapshots and face templates are kept after an attempt ends.
 rec.get('/retention', asyncHandler(async (req, res) => {
   const db = await getDb();
   const org = req.orgId ? await db.collection('organizations').findOne({ _id: oid(req.orgId) }, { projection: { retention: 1 } }) : null;
   const lock = await db.collection('schedulerLocks').findOne({ _id: 'retention' });
   res.json({
-    own: req.orgId ? { recordingsDays: org?.retention?.recordingsDays ?? null, snapshotsDays: org?.retention?.snapshotsDays ?? null } : null,
+    own: req.orgId ? { recordingsDays: org?.retention?.recordingsDays ?? null, snapshotsDays: org?.retention?.snapshotsDays ?? null, faceDays: org?.retention?.faceDays ?? null } : null,
     effective: retentionDays(req.orgId ? org : null),
     maxDays: MAX_RETENTION_DAYS,
     lastRunAt: lock?.lastRunAt ?? null,
@@ -142,7 +142,7 @@ rec.get('/retention', asyncHandler(async (req, res) => {
 }));
 
 rec.put('/retention', activeOnly, asyncHandler(async (req, res) => {
-  if (!req.orgId) return res.status(400).json({ error: 'invalid_input', detail: 'The platform default comes from RETENTION_RECORDINGS_DAYS and RETENTION_SNAPSHOTS_DAYS.' });
+  if (!req.orgId) return res.status(400).json({ error: 'invalid_input', detail: 'The platform default comes from RETENTION_RECORDINGS_DAYS, RETENTION_SNAPSHOTS_DAYS and RETENTION_FACE_DAYS.' });
   const read = (v) => {
     if (v === null || v === '' || v === undefined) return null;
     const n = Math.round(Number(v));
@@ -150,13 +150,14 @@ rec.put('/retention', activeOnly, asyncHandler(async (req, res) => {
   };
   const recordingsDays = read(req.body?.recordingsDays);
   const snapshotsDays = read(req.body?.snapshotsDays);
-  if (recordingsDays === undefined || snapshotsDays === undefined) return res.status(400).json({ error: 'invalid_input', detail: `Use 1 to ${MAX_RETENTION_DAYS} days, or leave empty to keep them until an account is deleted.` });
+  const faceDays = read(req.body?.faceDays);
+  if (recordingsDays === undefined || snapshotsDays === undefined || faceDays === undefined) return res.status(400).json({ error: 'invalid_input', detail: `Use 1 to ${MAX_RETENTION_DAYS} days, or leave empty to keep them until an account is deleted.` });
   const db = await getDb();
   const before = (await db.collection('organizations').findOne({ _id: oid(req.orgId) }, { projection: { retention: 1 } }))?.retention ?? {};
-  await db.collection('organizations').updateOne({ _id: oid(req.orgId) }, { $set: { retention: { recordingsDays, snapshotsDays }, updatedAt: new Date() } });
+  await db.collection('organizations').updateOne({ _id: oid(req.orgId) }, { $set: { retention: { recordingsDays, snapshotsDays, faceDays }, updatedAt: new Date() } });
   invalidate('org', req.orgId);
-  await recordAudit(db, req, { action: 'org.retention_change', target: { type: 'organization', id: req.orgId }, before: { recordingsDays: before.recordingsDays ?? null, snapshotsDays: before.snapshotsDays ?? null }, after: { recordingsDays, snapshotsDays } });
-  res.json({ recordingsDays, snapshotsDays });
+  await recordAudit(db, req, { action: 'org.retention_change', target: { type: 'organization', id: req.orgId }, before: { recordingsDays: before.recordingsDays ?? null, snapshotsDays: before.snapshotsDays ?? null, faceDays: before.faceDays ?? null }, after: { recordingsDays, snapshotsDays, faceDays } });
+  res.json({ recordingsDays, snapshotsDays, faceDays });
 }));
 
 orgRoutes.use('/', rec);
