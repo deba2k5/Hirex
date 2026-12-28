@@ -68,3 +68,32 @@ Every account created from this release on is marked `freeTrial: true` at sign-u
 - Scheduled exams from a recruiter never count towards the trial.
 - Accounts created before the trial are not affected. They retake freely unless `BILLING_ENFORCE=on`, which limits them to one completed attempt per section.
 - `GET /api/billing/me` returns `trial: { attemptsPerSection, usedSections }` (or `null`). The dashboard uses it to show the trial banner and "Retake with Pro" on used sections.
+
+## Receipts and refunds
+
+- **Candidate view:** **Payments** in the candidate header lists every payment: plan, amount, currency,
+  status (*Paid*, *Pending: not completed*, *Failed* with the reason, *Partly refunded*, *Refunded*), date,
+  the Razorpay payment id and refunds.
+- **Receipts:** once a payment is confirmed, **Receipt** downloads a printable HTML receipt
+  (`GET /api/billing/receipts/:id`). The payer can download it, and for an institution licence so can that
+  institution's recruiters. The receipt number (`HX-YYYYMM-XXXXXXXX`) is derived from the payment record
+  itself, so repeated callbacks or downloads can never create a second one.
+- **Refunds** (platform admin, **Payments → Refund**, `POST /api/admin/billing/payments/:id/refund`):
+  - The amount can be full or partial (at least ₹1 and no more than what is left), and needs a reason.
+  - Each request carries an **idempotency key**, so a repeated request returns the first result instead of
+    refunding twice.
+  - A per-payment lock stops two different requests from refunding more than was paid.
+  - Razorpay's answer must name the same payment and amount before anything is recorded. Otherwise nothing
+    changes and the admin is told to check the dashboard.
+  - The payment record is never erased. It gets a `refunds` list (id, amount, status, reason, who, when),
+    `refundedAmount`, and status `partially_refunded` or `refunded`.
+  - **Access is left unchanged** unless the admin ticks *Also take back the Pro time this refund paid for*.
+    That removes the proportional number of days, and the change (before/after) is recorded on the refund.
+    Enterprise licences are never changed by a refund; adjust them deliberately.
+  - Every refund is audited (`payment.refund`).
+- **Reconciling with Razorpay:** the webhook also handles `refund.created`, `refund.processed` and
+  `refund.failed`. Enable these events in the Razorpay dashboard.
+  - A failed refund stops counting against the payment.
+  - Refunds made directly in the Razorpay dashboard are added, marked as external.
+  - **Sync** (`POST …/reconcile`) pulls the current refund states on demand.
+- **Revenue:** the admin summary shows revenue net of refunds, and the refunded total.

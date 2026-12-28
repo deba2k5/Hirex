@@ -8,6 +8,7 @@ import UpgradeDialog from '@/components/billing/UpgradeDialog';
 import { billingApi, type ProStatus, type TrialStatus } from '@/lib/billing';
 import { ApiError } from '@/lib/api';
 import { Reveal, SpotlightCard } from '@/components/landing/motion';
+import BillingHistory from '@/components/billing/BillingHistory';
 import ScheduledExamsStrip from './ScheduledExamsStrip';
 
 interface CompanySelectProps {
@@ -131,6 +132,7 @@ function Ring({ value, size = 132 }: { value: number; size?: number }) {
 /** The candidate's home: pick a section to begin. Each section has its own questions and timer. */
 const CompanySelect = ({ onSessionReady, onBack, onReports, onOpenReport }: CompanySelectProps) => {
   const { profile } = useAuthProfile();
+  const [billingOpen, setBillingOpen] = useState(false);
   const [starting, setStarting] = useState<Section | null>(null);
   const [error, setError] = useState('');
   const [durations, setDurations] = useState<Record<string, number>>({});
@@ -211,10 +213,12 @@ const CompanySelect = ({ onSessionReady, onBack, onReports, onOpenReport }: Comp
 
   return (
     <div className="hirex-app-shell min-h-screen pb-24">
+      <BillingHistory open={billingOpen} onClose={() => setBillingOpen(false)} />
       <AppHeader section="Assessments" user={{ name: profile?.displayName, email: profile?.email }}>
         {pro?.active
           ? <HeaderButton onClick={() => setUpgrade({ open: true })}><span className="text-volt">Pro</span></HeaderButton>
           : payEnabled && <HeaderButton onClick={() => setUpgrade({ open: true })}><span className="text-volt">Go Pro</span></HeaderButton>}
+        <HeaderButton onClick={() => setBillingOpen(true)}>Payments</HeaderButton>
         <HeaderButton onClick={onReports}>My reports</HeaderButton>
         <HeaderButton onClick={onBack}>Log out</HeaderButton>
       </AppHeader>

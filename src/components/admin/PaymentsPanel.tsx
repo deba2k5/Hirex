@@ -2,14 +2,21 @@ import { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle2, CreditCard, Loader, RefreshCw } from 'lucide-react';
 import { billingApi, rupees, type AdminBilling } from '@/lib/billing';
 import { CopyButton } from './ExamScheduler';
+import RefundDialog from './RefundDialog';
+import type { PaymentRow } from '@/lib/billing';
 
 const fmt = (v: string | null) => (v ? new Date(v).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '—');
-const STATUS: Record<string, [string, string]> = { paid: ['Paid', 'text-volt'], created: ['Started', 'text-signal-amber'], failed: ['Failed', 'text-signal-red'] };
+const STATUS: Record<string, [string, string]> = {
+  paid: ['Paid', 'text-volt'], created: ['Started', 'text-signal-amber'], failed: ['Failed', 'text-signal-red'],
+  partially_refunded: ['Partly refunded', 'text-signal-amber'], refunded: ['Refunded', 'text-white/70'],
+};
 
 export default function PaymentsPanel() {
   const [data, setData] = useState<AdminBilling | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [refunding, setRefunding] = useState<PaymentRow | null>(null);
+  const [rowBusy, setRowBusy] = useState('');
   const webhookUrl = `${window.location.origin}/api/billing/webhook`;
 
   const load = useCallback(async () => {
@@ -22,7 +29,7 @@ export default function PaymentsPanel() {
   const { config: c, summary: s, payments } = data;
 
   const kpis: Array<[string, string, string]> = [
-    ['Revenue', rupees(s.revenue), 'all paid orders'],
+    ['Revenue', rupees(s.revenue), s.refunded ? `after ${rupees(s.refunded)} refunded` : 'all paid orders'],
     ['Paid orders', String(s.paid), 'verified with Razorpay'],
     ['Active Pro', String(s.activePro), 'students right now'],
     ['Unfinished', String(s.pending), 'checkouts not completed'],
@@ -74,7 +81,7 @@ export default function PaymentsPanel() {
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[720px] text-left text-[.84rem]">
-              <thead className="text-[.72rem] text-white/40"><tr>{['Student', 'Plan', 'Amount', 'Status', 'When', 'Payment'].map((h) => <th key={h} className="px-6 py-3 font-normal">{h}</th>)}</tr></thead>
+              <thead className="text-[.72rem] text-white/40"><tr>{['Student', 'Plan', 'Amount', 'Status', 'When', 'Payment', ''].map((h) => <th key={h} className="px-6 py-3 font-normal">{h}</th>)}</tr></thead>
               <tbody>
                 {payments.map((p) => {
                   const [label, cls] = STATUS[p.status] ?? [p.status, 'text-white/50'];
@@ -85,7 +92,11 @@ export default function PaymentsPanel() {
                       <td className="px-6 py-3 text-ivory">{rupees(p.amount)}</td>
                       <td className={`px-6 py-3 ${cls}`}>{label}{p.lastError && p.status !== 'paid' && <span className="block text-[.72rem] text-white/40">{p.lastError}</span>}</td>
                       <td className="px-6 py-3 text-white/55">{fmt(p.paidAt ?? p.createdAt)}</td>
-                      <td className="sx-mono px-6 py-3 text-[.72rem] text-white/45">{p.paymentId ?? p.orderId}{p.method ? ` · ${p.method}` : ''}</td>
+                      <td className="sx-mono px-6 py-3 text-[.72rem] text-white/55">{p.paymentId ?? p.orderId}{p.method ? ` · ${p.method}` : ''}{p.refundedAmount ? <span className="block">refunded {rupees(p.refundedAmount)}</span> : null}</td>
+                      <td className="px-6 py-3 text-right">
+                        {['paid', 'partially_refunded'].includes(p.status) && <button onClick={() => setRefunding(p)} className="rounded-full border border-signal-red/40 px-3 py-1 text-[.72rem] text-signal-red hover:bg-signal-red/10">Refund</button>}
+                        {(p.refunds?.length ?? 0) > 0 && <button onClick={() => { setRowBusy(p.id); void billingApi.reconcile(p.id).finally(() => { setRowBusy(''); void load(); }); }} disabled={rowBusy === p.id} className="ml-2 rounded-full border border-white/15 px-3 py-1 text-[.72rem] text-white/70 hover:text-ivory disabled:opacity-50">Sync</button>}
+                      </td>
                     </tr>
                   );
                 })}
@@ -94,6 +105,7 @@ export default function PaymentsPanel() {
           </div>
         )}
       </section>
+      {refunding && <RefundDialog payment={refunding} onClose={(changed) => { setRefunding(null); if (changed) void load(); }} />}
     </div>
   );
 }

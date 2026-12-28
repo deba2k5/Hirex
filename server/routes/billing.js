@@ -8,6 +8,8 @@ import { getDb } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
 import { log } from '../lib/logger.js';
+import { recordAudit } from '../lib/audit.js';
+import { applyRefundStatus, receiptAvailable, receiptHtml, receiptNumber, reconcileRefunds, refundPayment, refundedAmount } from '../lib/refunds.js';
 import {
   PLANS, PRO_PERKS, razorpayConfig, createOrder, checkoutSignatureOk, webhookSignatureOk, settleOrder, proStatus, ensureBillingIndexes, planName,
 } from '../lib/razorpay.js';
@@ -22,6 +24,11 @@ const planList = () => Object.values(PLANS).map(({ id, name, amount, days, blurb
 const paymentDto = (p) => ({
   id: String(p._id), planId: p.planId, planName: planName(p.planId), kind: p.kind ?? 'pro', amount: p.amount, currency: p.currency,
   status: p.status, orderId: p.orderId, paymentId: p.paymentId ?? null, method: p.method ?? null, createdAt: p.createdAt, paidAt: p.paidAt ?? null,
+  // a checkout that reported an error and was never paid reads as failed; a fresh one as pending
+  displayStatus: p.status === 'created' ? (p.lastError ? 'failed' : 'pending') : p.status,
+  refundedAmount: refundedAmount(p),
+  refunds: (p.refunds ?? []).map((r) => ({ refundId: r.refundId, amount: r.amount, status: r.status, at: r.at })),
+  receiptNo: receiptAvailable(p) ? receiptNumber(p) : null,
 });
 
 export const billing = express.Router();
@@ -108,6 +115,20 @@ billing.post('/failed', requireAuth, asyncHandler(async (req, res) => {
   res.json({ ok: true });
 }));
 
+
+// A printable receipt, for the payer (or, for an institution's licence, its recruiters) once the payment is confirmed.
+billing.get('/receipts/:id', requireAuth, asyncHandler(async (req, res) => {
+  const id = ObjectId.isValid(String(req.params.id)) ? new ObjectId(String(req.params.id)) : null;
+  if (!id) return res.status(400).json({ error: 'invalid_id' });
+  const d = await db();
+  const pay = await d.collection('payments').findOne({ _id: id });
+  const platformAdmin = req.role === 'recruiter' && !req.orgId;
+  const allowed = pay && (String(pay.userId ?? '') === req.userId || platformAdmin || (pay.orgId && req.orgId && String(pay.orgId) === String(req.orgId)));
+  if (!allowed) return res.status(404).json({ error: 'not_found' });
+  if (!receiptAvailable(pay)) return res.status(409).json({ error: 'not_paid', detail: 'A receipt is available once the payment is confirmed.' });
+  res.set({ 'Content-Type': 'text/html; charset=utf-8', 'Content-Disposition': `attachment; filename="hirex-receipt-${receiptNumber(pay)}.html"`, 'Cache-Control': 'no-store' });
+  res.send(receiptHtml(pay));
+}));
 
 // ---------------------------------------------------------------- Enterprise licences (institutions)
 // New institution: no login needed; the purchaser's details become the first recruiter login once Razorpay confirms.
@@ -198,6 +219,8 @@ billing.post('/webhook', asyncHandler(async (req, res) => {
     if ((event === 'payment.captured' || event === 'order.paid') && entity?.order_id) {
       const r = await settleOrder(d, entity.order_id, entity.id, 'webhook');
       if (!r.ok && r.error !== 'unknown_order') log.warn('webhook settle', { event, error: r.error, orderId: entity.order_id });
+    } else if (event?.startsWith('refund.') && req.body?.payload?.refund?.entity) {
+      await applyRefundStatus(d, req.body.payload.refund.entity);
     } else if (event === 'payment.failed' && entity?.order_id) {
       await d.collection('payments').updateOne({ orderId: entity.order_id, status: 'created' },
         { $set: { lastError: entity.error_description ?? 'failed', lastErrorAt: new Date() } });
@@ -217,14 +240,56 @@ adminBilling.get('/', asyncHandler(async (_req, res) => {
   const c = razorpayConfig();
   const [recent, totals, pro, orgs] = await Promise.all([
     d.collection('payments').find({}).sort({ createdAt: -1 }).limit(100).toArray(),
-    d.collection('payments').aggregate([{ $group: { _id: '$status', count: { $sum: 1 }, amount: { $sum: '$amount' } } }]).toArray(),
+    d.collection('payments').aggregate([{ $group: { _id: '$status', count: { $sum: 1 }, amount: { $sum: '$amount' }, refunded: { $sum: { $ifNull: ['$refundedAmount', 0] } } } }]).toArray(),
     d.collection('users').countDocuments({ proUntil: { $gt: new Date() } }),
     d.collection('organizations').countDocuments({ validUntil: { $gt: new Date() } }),
   ]);
   const by = Object.fromEntries(totals.map((t) => [t._id, t]));
   res.json({
     config: { enabled: c.enabled, live: c.live, webhook: c.webhook, enforce: c.enforce, keyId: c.keyId ? `${c.keyId.slice(0, 13)}…` : null },
-    summary: { revenue: by.paid?.amount ?? 0, paid: by.paid?.count ?? 0, pending: by.created?.count ?? 0, activePro: pro, activeOrgs: orgs },
+    summary: {
+      // collected minus refunds, across fully, partly and not refunded payments
+      revenue: ['paid', 'partially_refunded', 'refunded'].reduce((n, k) => n + (by[k]?.amount ?? 0) - (by[k]?.refunded ?? 0), 0),
+      refunded: ['partially_refunded', 'refunded'].reduce((n, k) => n + (by[k]?.refunded ?? 0), 0),
+      paid: (by.paid?.count ?? 0) + (by.partially_refunded?.count ?? 0) + (by.refunded?.count ?? 0),
+      pending: by.created?.count ?? 0, activePro: pro, activeOrgs: orgs,
+    },
     payments: recent.map((p) => ({ ...paymentDto(p), name: p.name ?? null, email: p.email ?? null, lastError: p.lastError ?? null })),
   });
+}));
+
+// Refund a paid payment (all or part). Checked against Razorpay's answer, audited, and the history is kept.
+adminBilling.post('/payments/:id/refund', asyncHandler(async (req, res) => {
+  const id = ObjectId.isValid(String(req.params.id)) ? new ObjectId(String(req.params.id)) : null;
+  if (!id) return res.status(400).json({ error: 'invalid_id' });
+  if (!razorpayConfig().enabled) return res.status(503).json({ error: 'payments_not_configured' });
+  const d = await db();
+  const by = ObjectId.isValid(String(req.userId)) ? new ObjectId(String(req.userId)) : null;
+  const r = await refundPayment(d, id, { amount: req.body?.amount, reason: req.body?.reason, revokeAccess: req.body?.revokeAccess === true, idempotencyKey: req.body?.idempotencyKey, by });
+  if (r.record && !r.body.repeated) {
+    await recordAudit(d, req, {
+      action: 'payment.refund',
+      orgId: r.pay.orgId ?? null,
+      target: { type: 'payment', id, label: `${planName(r.pay.planId)} · ${r.pay.email ?? ''}` },
+      before: { status: r.pay.status },
+      after: { status: r.body.paymentStatus, refundAmount: r.record.amount, refundStatus: r.record.status, accessChanged: Boolean(r.record.entitlement?.changed) },
+      note: r.record.reason,
+    });
+  }
+  res.status(r.status).json(r.body);
+}));
+
+// Pull the current refund states from Razorpay (also picks up refunds made in its dashboard).
+adminBilling.post('/payments/:id/reconcile', asyncHandler(async (req, res) => {
+  const id = ObjectId.isValid(String(req.params.id)) ? new ObjectId(String(req.params.id)) : null;
+  if (!id) return res.status(400).json({ error: 'invalid_id' });
+  const d = await db();
+  const pay = await d.collection('payments').findOne({ _id: id });
+  if (!pay) return res.status(404).json({ error: 'not_found' });
+  try {
+    const changed = await reconcileRefunds(d, pay);
+    res.json({ changed, payment: paymentDto(await d.collection('payments').findOne({ _id: id })) });
+  } catch (err) {
+    res.status(502).json({ error: 'payment_provider_error', detail: err.message });
+  }
 }));

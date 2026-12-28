@@ -10,6 +10,7 @@ import { requireAuth, requireRole } from '../middleware/auth.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
 import { cached } from '../lib/cache.js';
 import { extractDocumentText } from '../lib/documentText.js';
+import { trackLater } from '../lib/analytics.js';
 import { normalizeQuestion, parsePaper } from '../lib/paperParser.js';
 import { mailConfig, testEmail } from '../lib/mailer.js';
 import {
@@ -431,6 +432,7 @@ async function publish(db, exam) {
     { _id: exam._id },
     { $set: { status: 'published', publishedAt: new Date(), 'mail.announcePending': exam.announce !== false, 'mail.announceKind': 'scheduled' } },
   );
+  trackLater(db, 'exam.scheduled', { orgId: exam.orgId, userId: exam.createdBy, props: { examType: exam.examType } });
   let mail = { queued: 0, sent: 0, failed: 0 };
   try {
     const s = await runDueJobs({ budgetMs: 25_000 });
@@ -694,6 +696,7 @@ candidateExams.post('/:id/start', asyncHandler(async (req, res) => {
     { upsert: true, returnDocument: 'after' },
   );
   const doc = result?.value !== undefined ? result.value : result;
+  trackLater(db, 'exam.started', { orgId: exam.orgId, userId: me, dedupe: String(doc._id) });
   examSessions.inc({ section: 'scheduled', event: 'started' });
   res.status(201).json({ sessionId: String(doc._id), resumed: false, status: doc.status });
 }));
