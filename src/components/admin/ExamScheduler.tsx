@@ -2,10 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, 
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   AlertTriangle, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, BellRing, CalendarClock, Check, CheckCircle2, ChevronRight, Clock, Copy, Download,
-  FileText, FileUp, ListChecks, UserCheck, Loader, Mail, Pencil, Plus, Radio, RefreshCw, Search, Send, Shuffle, Sparkles, Trash2, Upload, Users, Wand2, X, XCircle, Layers,
+  FileText, FileUp, ListChecks, UserCheck, Loader, Mail, Pencil, Plus, Radio, RefreshCw, Search, Send, Shuffle, Sparkles, Trash2, Upload, Users, Wand2, X, XCircle,
 } from 'lucide-react';
 import { apiGet, apiPost } from '@/lib/api';
 import { templatesApi } from '@/lib/templates';
+import { Layers } from 'lucide-react';
 import TemplatesView from './TemplatesView';
 import GettingStarted from './GettingStarted';
 import { pdfToText } from '@/lib/pdfText';
