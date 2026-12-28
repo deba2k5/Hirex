@@ -57,9 +57,9 @@ export function recruiterScope(getDbFn, { allowExpired = false } = {}) {
 export const platformOnly = (req, res, next) => (req.orgId ? res.status(403).json({ error: 'forbidden' }) : next());
 
 /** Mongo filter for the students a recruiter may see. */
-export const studentScope = (req) => (req.orgId ? { orgId: oid(req.orgId) } : {});
+export const studentScope = (req) => (req.orgId ? { orgId: oid(req.orgId) } : { demo: { $ne: true } });
 /** Mongo filter for the scheduled exams a recruiter may see. */
-export const examScope = (req) => (req.orgId ? { orgId: oid(req.orgId) } : {});
+export const examScope = (req) => (req.orgId ? { orgId: oid(req.orgId) } : { demo: { $ne: true } });
 /** May this recruiter see this student? */
 export const canSeeStudent = (req, user) => !req.orgId || (user && String(user.orgId ?? '') === String(req.orgId));
 
@@ -203,6 +203,6 @@ export function orgDto(org, usage) {
   return {
     id: String(org._id), name: org.name, plan: org.plan, planName: ENTERPRISE_PLANS[org.plan]?.name ?? org.plan,
     validUntil: org.validUntil, active: orgActive(org), seats: org.seats, usage: usage ?? null, joinCode: org.joinCode,
-    contact: org.contact ?? null, createdAt: org.createdAt,
+    contact: org.contact ?? null, createdAt: org.createdAt, demo: Boolean(org.demo),
   };
 }

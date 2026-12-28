@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Building2, Copy, Check, Loader, RefreshCw, Trash2, UserPlus } from 'lucide-react';
 import { billingApi, rupees, type OrgResponse, type OrgInfo } from '@/lib/billing';
+import SetupChecklist from './SetupChecklist';
 import EnterpriseDialog from '@/components/billing/EnterpriseDialog';
 
 const date = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
@@ -57,6 +58,7 @@ export default function InstitutionPanel() {
     const orgs = data.orgs ?? [];
     return (
       <div className="space-y-4">
+        <SetupChecklist />
         <p className="text-[.9rem] text-white/50">{orgs.length ? `${orgs.length} institution${orgs.length === 1 ? '' : 's'} on Hirex Enterprise.` : 'No institutions yet. Colleges buy Enterprise from the recruiter sign-in page.'}</p>
         <div className="grid gap-4 lg:grid-cols-2">{orgs.map((o) => <OrgCard key={o.id} org={o} />)}</div>
       </div>

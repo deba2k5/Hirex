@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { apiDelete, apiGet, apiPost } from '@/lib/api';
 import AppHeader, { HeaderButton } from '@/components/shell/AppHeader';
 import SystemHealth from '@/components/admin/SystemHealth';
+import DemoBanner from '@/components/admin/DemoBanner';
 import ExamScheduler from '@/components/admin/ExamScheduler';
 import MailAgentPanel from '@/components/admin/MailAgentPanel';
 import PaymentsPanel from '@/components/admin/PaymentsPanel';
@@ -399,6 +400,7 @@ const RecruiterPortal = ({ onBack }: { onBack: () => void }) => {
       </AppHeader>
 
       <main className="mx-auto max-w-[1180px] space-y-6 px-4 pb-16 pt-10 sm:px-6">
+        <DemoBanner />
         {/* title row */}
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>

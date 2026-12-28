@@ -14,6 +14,8 @@ import { adminExams, adminMail, candidateExams } from './routes/scheduledExams.j
 import { billing, adminBilling } from './routes/billing.js';
 import { orgRoutes } from './routes/orgs.js';
 import { pingDb } from './db.js';
+import { templates } from './routes/templates.js';
+import { setup } from './routes/setup.js';
 import { log, requestTelemetry } from './lib/logger.js';
 import { metricsText, registry } from './lib/metrics.js';
 
@@ -63,6 +65,8 @@ app.use('/api', companyRoutes);
 app.use('/api/exam', examRoutes);
 app.use('/api/admin/exams', adminExams);
 app.use('/api/admin/mail', adminMail);
+app.use('/api/admin/templates', templates);
+app.use('/api/admin/setup', setup);
 app.use('/api/scheduled', candidateExams);
 app.use('/api/billing', billing);
 app.use('/api/admin/billing', adminBilling);

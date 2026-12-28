@@ -23,7 +23,8 @@ router.get('/overview', asyncHandler(async (req, res) => {
   // an institution's recruiter sees only that institution's students and their sessions
   const scope = studentScope(req);
   const scopedIds = req.orgId ? (await db.collection('users').find({ role: 'candidate', ...scope }).project({ _id: 1 }).toArray()).map((u) => u._id) : null;
-  const sessionFilter = scopedIds ? { userId: { $in: scopedIds } } : {};
+  // the platform view leaves the demo workspace out
+  const sessionFilter = scopedIds ? { userId: { $in: scopedIds } } : { demo: { $ne: true } };
   const [users, sessions] = await Promise.all([
     db.collection('users').find({ role: 'candidate', ...scope }).project({
       passwordHash: 0,
@@ -47,7 +48,7 @@ router.get('/overview', asyncHandler(async (req, res) => {
       examTitle: 1,
     }).sort({ createdAt: -1 }).toArray(),
   ]);
-  const violations = await db.collection('violations').find(scopedIds ? { sessionId: { $in: sessions.map((x) => x._id) } } : {}).project({ sessionId: 1 }).toArray();
+  const violations = await db.collection('violations').find(scopedIds ? { sessionId: { $in: sessions.map((x) => x._id) } } : { demo: { $ne: true } }).project({ sessionId: 1 }).toArray();
 
   const violationsBySession = new Map();
   for (const violation of violations) {
