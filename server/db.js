@@ -2,7 +2,8 @@ import { MongoClient, GridFSBucket } from 'mongodb';
 import { bindDb, mongoCommandFailures, mongoPoolCheckedOut, mongoPoolWait } from './lib/metrics.js';
 import { log } from './lib/logger.js';
 
-const DB_NAME = 'recruitix';
+// MONGODB_DB lets tests and staging use their own database on a shared server.
+const DB_NAME = process.env.MONGODB_DB || 'recruitix';
 
 // Cached across invocations: required for correctness on serverless (Vercel), where
 // reconnecting on every request would quickly exhaust Atlas's connection limit.

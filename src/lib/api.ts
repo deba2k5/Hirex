@@ -59,3 +59,24 @@ export function apiDelete<T>(path: string): Promise<T> {
 export function apiPut<T>(path: string, body?: unknown): Promise<T> {
   return request<T>('PUT', path, body);
 }
+
+/** Fetches a file with the login header and saves it. The token never goes into a URL. */
+export async function apiDownload(path: string, fallbackName: string): Promise<void> {
+  const headers: Record<string, string> = {};
+  const token = getToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const res = await fetch(`${BASE_URL}${path}`, { headers });
+  if (!res.ok) {
+    const data = res.headers.get('content-type')?.includes('application/json') ? await res.json().catch(() => null) : null;
+    throw new ApiError(res.status, data?.detail || data?.error || `Download failed (${res.status})`, data?.error);
+  }
+  const name = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') ?? '')?.[1] ?? fallbackName;
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

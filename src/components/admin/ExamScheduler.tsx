@@ -741,18 +741,6 @@ function SendMailDialog({ exam, candidates, onClose }: { exam: ScheduledExam; ca
 
 // ------------------------------------------------------------------ detail
 
-function exportResults(detail: ExamDetail) {
-  const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-  const head = ['Name', 'Email', 'Department', 'Enrollment', 'Status', 'Score', 'Max', 'Percent', 'Integrity flags', 'Started', 'Submitted'];
-  const rows = detail.roster.map((r) => [r.name, r.email, r.department, r.enrollmentNo, ROSTER_STATUS[r.status]?.label ?? r.status, r.score ?? '', r.maxScore ?? '', r.pct ?? '', r.violations, r.startedAt ?? '', r.endedAt ?? '']);
-  const csv = [head, ...rows].map((r) => r.map(esc).join(',')).join('\n');
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
-  a.download = `${detail.exam.title.replace(/[^\w-]+/g, '_')}_results.csv`;
-  a.click();
-  URL.revokeObjectURL(a.href);
-}
-
 function Timeline({ exam, now }: { exam: ScheduledExam; now: number }) {
   const start = new Date(exam.startAt).getTime();
   const end = new Date(exam.endAt).getTime();
@@ -873,7 +861,7 @@ function ExamDetailView({ id, candidates, ReportView, onBack, onEdit, flash }: {
           {exam.status === 'draft' && <button onClick={() => void act('publish', () => examsApi.publish(exam.id), 'Published to candidates.')} disabled={!!busy} className="lx-btn-gold inline-flex h-10 items-center gap-2 rounded-full px-5 text-[.8rem] disabled:opacity-40">{busy === 'publish' ? <Loader className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} Publish</button>}
           {exam.status !== 'cancelled' && exam.phase !== 'ended' && <button onClick={() => onEdit(detail)} className="lx-btn-glass inline-flex h-10 items-center gap-2 rounded-full px-4 text-[.8rem]"><Pencil className="h-3.5 w-3.5" /> Edit</button>}
           {exam.status === 'published' && exam.phase !== 'ended' && <button onClick={() => setSendOpen(true)} className="lx-btn-glass inline-flex h-10 items-center gap-2 rounded-full px-4 text-[.8rem]"><Mail className="h-3.5 w-3.5" /> Email now</button>}
-          <button onClick={() => exportResults(detail)} disabled={!roster.length} className="lx-btn-glass inline-flex h-10 items-center gap-2 rounded-full px-4 text-[.8rem] disabled:opacity-40"><Download className="h-3.5 w-3.5" /> Results CSV</button>
+          <button onClick={() => void act('export', () => examsApi.exportResults(exam.id, { q }))} disabled={!rows.length || !!busy} title={query ? 'Exports the candidates that match your search' : undefined} className="lx-btn-glass inline-flex h-10 items-center gap-2 rounded-full px-4 text-[.8rem] disabled:opacity-40">{busy === 'export' ? <Loader className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />} {query ? `Export ${rows.length} (CSV)` : 'Results CSV'}</button>
           {exam.status === 'published' && !detail.locked && exam.phase === 'upcoming' && <button onClick={() => void act('unpublish', () => examsApi.unpublish(exam.id), 'Moved back to drafts. Candidates no longer see it.')} className="lx-btn-glass h-10 rounded-full px-4 text-[.8rem]">Unpublish</button>}
           {exam.status !== 'cancelled' && exam.phase !== 'ended' && exam.status === 'published' && (
             <button onClick={() => window.confirm(`Cancel "${exam.title}"? Candidates who were emailed get a cancellation email.`) && void act('cancel', () => examsApi.cancel(exam.id, true), 'Exam cancelled.')} className="inline-flex h-10 items-center gap-2 rounded-full border border-signal-red/40 px-4 text-[.8rem] text-signal-red hover:bg-signal-red/10"><XCircle className="h-3.5 w-3.5" /> Cancel exam</button>

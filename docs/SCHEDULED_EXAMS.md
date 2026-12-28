@@ -20,7 +20,8 @@ mail agent emails the schedule and a reminder before the start.
 5. **Publish** (or save a draft). The exam appears only in the assigned candidates' portals.
 
 The exam page shows a live timeline (reminder → start → end), the roster with each candidate's status, score and
-integrity flags, every report, the questions with the key, the mail log, and a CSV export. Before anyone
+integrity flags, every report, the questions with the key, the mail log, and a results CSV (see
+[Results export](#results-export)). Before anyone
 starts, the time, questions and candidates can still change; a new time re-emails everyone and restarts the
 reminder. A published exam can be unpublished (before anyone starts), cancelled (candidates get a
 cancellation email), or deleted (only if nobody has attempted it).
@@ -40,6 +41,33 @@ The exam runs in the normal proctored runner (camera, screen share, violation lo
 - the question-by-question review and answer key unlock only when the window closes for everyone, so an
   early finisher cannot pass the key on
 
+Each upcoming exam has an **Add to calendar** button. It downloads an `.ics` event built at that moment, so a
+download after a reschedule carries the new time, and a download after a cancellation marks the event
+cancelled. See [Calendar events](#calendar-events).
+
+## Results export
+
+`GET /api/admin/exams/:id/results.csv` is built on the server. The exam is looked up within the recruiter's
+organization, so an exam id from another institution returns 404. The export:
+
+- uses the portal's filters: `?q=` searches name, email, department and enrollment number, and `?status=`
+  takes a comma-separated list of roster statuses (`not_started`, `in_progress`, `submitted`, `auto_submitted`, ...)
+- has one row per assigned candidate: name, email, department, enrollment number, attempt status, score, max
+  score, percent, integrity score, integrity flag count, start and submit times, and the export time (all UTC)
+- never includes answers, answer keys, recordings, snapshots or face data
+- neutralises spreadsheet formulas: a cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a
+  leading `'`
+- holds at most **20,000 rows**; a larger selection returns `413 too_many_rows`, so narrow it with a filter
+- starts with a UTF-8 byte-order mark, so Excel reads accented names correctly
+
+## Calendar events
+
+Events use one UID per exam (`exam-<id>@hirex`) and write their times in UTC, so they land at the right moment
+in any time zone and across daylight-saving changes. `SEQUENCE` rises with each reschedule and once more on
+cancellation, so a calendar app updates the event it already has instead of adding a copy. The schedule,
+reschedule and cancellation emails attach the same event. The only link inside is the plain portal URL: no
+token or other credential.
+
 ## Mail agent
 
 | Email | When | To |
@@ -47,7 +75,7 @@ The exam runs in the normal proctored runner (camera, screen share, violation lo
 | Exam scheduled (+ calendar invite `.ics`, Google Calendar link) | on publish | assigned candidates |
 | Rescheduled | start or duration changed after publish | assigned candidates |
 | Reminder | `minutesBefore` (default 30) before the start | assigned / everyone / chosen list |
-| Cancelled | exam cancelled | assigned candidates |
+| Cancelled (+ `.ics` marking the event cancelled) | exam cancelled | assigned candidates |
 | Manual | "Email now" on the exam page | assigned / everyone / chosen list |
 
 Every email is a row in `mailOutbox` with a unique dedupe key (exam, kind, schedule version, address), so a
@@ -100,9 +128,11 @@ from three places:
 | GET/POST | `/api/admin/exams` | recruiter: list / create (`publish: true` to publish at once) |
 | GET/PUT/DELETE | `/api/admin/exams/:id` | recruiter |
 | POST | `/api/admin/exams/:id/{publish,unpublish,cancel,send}` | recruiter |
+| GET | `/api/admin/exams/:id/results.csv` | recruiter: results CSV (`?q=`, `?status=`), 20,000 rows at most |
 | GET | `/api/admin/mail/status` · POST `/test` `/run` `/retry` | recruiter |
 | GET | `/api/scheduled/mine` | candidate: assigned exams, phase, own attempt |
 | POST | `/api/scheduled/:id/start` | candidate: start or rejoin (only inside the window) |
+| GET | `/api/scheduled/:id/calendar.ics` | candidate: calendar event for an assigned exam (latest time, or cancelled) |
 | GET | `/api/exam/sessions/:id/answers` | candidate: saved answers of own attempt |
 
 Questions live in `questionBank` with `round: 'scheduled'` and `paperId`, so they never mix into practice

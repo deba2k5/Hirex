@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { ArrowRight, CalendarClock, CheckCircle2, Clock, FileText, Loader, Lock, Radio, RotateCcw, XCircle } from 'lucide-react';
+import { ArrowRight, CalendarClock, CalendarPlus, CheckCircle2, Clock, FileText, Loader, Lock, Radio, RotateCcw, XCircle } from 'lucide-react';
 import { ApiError } from '@/lib/api';
 import { countdown, examsApi, type CandidateExam } from '@/lib/scheduledExams';
 
@@ -69,6 +69,15 @@ const ScheduledExamsStrip = ({ onSessionReady, onOpenReport }: Props) => {
       setError(err instanceof ApiError || err instanceof Error ? err.message : 'Could not start the exam.');
       void load();
       setStarting(null);
+    }
+  };
+
+  const addToCalendar = async (exam: CandidateExam) => {
+    setError('');
+    try {
+      await examsApi.calendar(exam.id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not download the calendar event.');
     }
   };
 
@@ -147,7 +156,10 @@ const ScheduledExamsStrip = ({ onSessionReady, onOpenReport }: Props) => {
                 ) : phase === 'upcoming' ? (
                   <>
                     <p className="text-[.8rem] text-white/45">Opens in <span className="font-mono text-lg text-ivory">{countdown(s - serverNow)}</span></p>
-                    <button disabled className="inline-flex h-11 items-center gap-2 rounded-full border border-white/10 px-5 text-[.82rem] text-white/40"><Lock className="h-4 w-4" /> Opens at {fmtTime(e.startAt)}</button>
+                    <div className="flex flex-wrap gap-2">
+                      <button onClick={() => void addToCalendar(e)} className="lx-btn-glass inline-flex h-11 items-center gap-2 rounded-full px-5 text-[.82rem]" aria-label={`Add ${e.title} to your calendar`}><CalendarPlus className="h-4 w-4" /> Add to calendar</button>
+                      <button disabled className="inline-flex h-11 items-center gap-2 rounded-full border border-white/10 px-5 text-[.82rem] text-white/40"><Lock className="h-4 w-4" /> Opens at {fmtTime(e.startAt)}</button>
+                    </div>
                   </>
                 ) : phase === 'live' ? (
                   lateClosed ? (
