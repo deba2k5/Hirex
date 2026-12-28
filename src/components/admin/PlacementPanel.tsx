@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDownUp, Download, FileUp, GraduationCap, Loader, RefreshCw, Search, Trash2, X } from 'lucide-react';
 import DrivesPanel from './DrivesPanel';
+import { CohortTopicGaps, StudentSkillDialog } from './SkillGapsPanel';
 import { placementApi, SECTION_NAMES, studentsCsv, type Dashboard, type Filters, type ImportResult } from '@/lib/placement';
 
 const field = 'h-10 rounded-xl border border-white/10 bg-ink-950/70 px-3 text-[.85rem] text-ivory outline-none placeholder:text-white/30 focus:border-volt/60';
@@ -199,6 +200,8 @@ function StudentsView() {
   const [error, setError] = useState('');
   const [importing, setImporting] = useState(false);
   const [shown, setShown] = useState(PAGE);
+  const [skillFor, setSkillFor] = useState<string | null>(null);
+  const [loads, setLoads] = useState(0);
   const req = useRef(0);
 
   const load = useCallback(async (f: Filters) => {
@@ -207,7 +210,7 @@ function StudentsView() {
     setError('');
     try {
       const d = await placementApi.dashboard(f);
-      if (id === req.current) { setData(d); setShown(PAGE); }
+      if (id === req.current) { setData(d); setShown(PAGE); setLoads((n) => n + 1); }
     } catch (e) {
       if (id === req.current) setError(errText(e, 'Could not load the placement dashboard.'));
     } finally {
@@ -292,6 +295,8 @@ function StudentsView() {
       )}
 
       {data && <Departments data={data} active={filters.branch} onPick={(b) => set('branch', b)} />}
+      {data && <CohortTopicGaps filters={filters} refreshKey={loads} />}
+      {skillFor && <StudentSkillDialog studentId={skillFor} onClose={() => setSkillFor(null)} />}
 
       {data && (
         <section className="rounded-2xl border border-white/[.08] bg-ink-900/70 p-5">
@@ -328,7 +333,9 @@ function StudentsView() {
                   {data.students.slice(0, shown).map((s) => (
                     <tr key={s.email || s.id} className="border-t border-white/[.06]">
                       <td className="py-2.5 pr-3">
-                        <p className="text-ivory">{s.name || s.email}</p>
+                        {s.id && s.attempts > 0
+                          ? <button onClick={() => setSkillFor(s.id)} className="text-left text-ivory underline-offset-4 hover:underline" title="Open the skill-gap report">{s.name || s.email}</button>
+                          : <p className="text-ivory">{s.name || s.email}</p>}
                         <p className="text-[.72rem] text-white/40">{s.enrollmentNo ? `${s.enrollmentNo} · ` : ''}{s.email}</p>
                       </td>
                       <td className="pr-3 text-white/70">{s.branch || '—'}</td>

@@ -9,6 +9,7 @@ import { examScope, oid, recruiterScope, studentScope } from '../lib/orgs.js';
 import { recordAudit } from '../lib/audit.js';
 import { cleanNote, countingFlags } from '../lib/flags.js';
 import { evaluateDrive, readDrive } from '../lib/drives.js';
+import { cohortAverages, level, MIN_COHORT, studentReport, topicTotals } from '../lib/skillGap.js';
 import { buildStudents, departmentSummary, filterStudents, FINISHED, parseRoster, SECTIONS } from '../lib/placement.js';
 
 export const placementRoutes = express.Router();
@@ -259,4 +260,52 @@ placementRoutes.post('/drives/:id/reopen', asyncHandler(async (req, res) => {
   await (await drives(db)).updateOne({ _id: drive._id }, { $set: { status: 'open', updatedAt: new Date() } });
   await recordAudit(db, req, { action: 'drive.reopen', target: { type: 'drive', id: drive._id, label: `${drive.company} · ${drive.role}` } });
   res.json({ ok: true });
+}));
+
+// ---- Skill gaps ----------------------------------------------------------------------------------------------
+/** A student's skill-gap report against their department (or, when it is too small, their institution). */
+export async function skillGapFor(db, userId, orgId) {
+  const uid = String(userId);
+  let cohortIds = [];
+  let label = null;
+  if (orgId) {
+    const students = (await loadStudents(db, { orgId: String(orgId) })).filter((s) => s.id && s.attempts > 0);
+    const me = students.find((s) => s.id === uid);
+    const others = students.filter((s) => s.id !== uid);
+    const sameBranch = me?.branch ? others.filter((s) => s.branch === me.branch) : [];
+    if (sameBranch.length >= MIN_COHORT) { cohortIds = sameBranch.map((s) => s.id); label = `${me.branch} students at your institution`; }
+    else if (others.length >= MIN_COHORT) { cohortIds = others.map((s) => s.id); label = 'Students at your institution'; }
+  }
+  const { totals, sessions } = await topicTotals(db, [uid, ...cohortIds].map((x) => oid(x)));
+  const cohort = cohortIds.length ? cohortAverages(totals, cohortIds) : null;
+  return studentReport(totals.get(uid), cohort, { cohortLabel: cohort?.size ? label : null, sessions: sessions.get(uid) ?? 0 });
+}
+
+placementRoutes.get('/students/:id/skill-gap', asyncHandler(async (req, res) => {
+  const id = oid(req.params.id);
+  if (!id) return res.status(400).json({ error: 'invalid_id' });
+  const db = await getDb();
+  const user = await db.collection('users').findOne({ _id: id, role: 'candidate', ...studentScope(req) }, { projection: { displayName: 1, email: 1, orgId: 1 } });
+  if (!user) return res.status(404).json({ error: 'not_found' });
+  const report = await skillGapFor(db, id, user.orgId ?? null);
+  res.json({ student: { id: String(id), name: user.displayName ?? '', email: user.email }, report });
+}));
+
+// Topic averages for the filtered students, by department: where the cohort is weakest.
+placementRoutes.get('/skill-gaps', asyncHandler(async (req, res) => {
+  const db = await getDb();
+  const students = filterStudents(await loadStudents(db, req), req.query).filter((s) => s.id && s.attempts > 0);
+  const { totals } = await topicTotals(db, students.map((s) => oid(s.id)));
+  const overall = cohortAverages(totals, students.map((s) => s.id));
+  const branches = [...new Set(students.map((s) => s.branch || 'Unassigned'))].sort();
+  const byBranch = new Map(branches.map((b) => [b, cohortAverages(totals, students.filter((s) => (s.branch || 'Unassigned') === b).map((s) => s.id))]));
+  const topics = [...overall.entries()].map(([key, o]) => ({
+    key,
+    section: o.section,
+    topic: o.topic,
+    overall: { pct: o.pct, students: o.students },
+    departments: Object.fromEntries(branches.map((b) => [b, byBranch.get(b).get(key) ?? null]).filter(([, v]) => v).map(([b, v]) => [b, { pct: v.pct, students: v.students }])),
+    level: level(o.pct),
+  })).sort((a, b) => a.overall.pct - b.overall.pct);
+  res.json({ topics, departments: branches, students: students.length, minCohort: MIN_COHORT });
 }));
