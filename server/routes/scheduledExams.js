@@ -19,6 +19,7 @@ import {
 } from '../lib/scheduler.js';
 import { examSessions } from '../lib/metrics.js';
 import { recordAudit } from '../lib/audit.js';
+import { accommodationDto, personalDeadline, readAccommodation, refreshKeyReveal } from '../lib/accommodations.js';
 import { log } from '../lib/logger.js';
 import { GATE_PENDING, rejoinStatus, scheduledFaceGateOn } from '../lib/faceGate.js';
 import { examScope, recruiterScope, studentScope } from '../lib/orgs.js';
@@ -508,6 +509,62 @@ adminExams.post('/:id/send', asyncHandler(loadExam), asyncHandler(async (req, re
   res.json({ queued, sent, failed, configured: mailConfig().configured });
 }));
 
+// Accommodations: extra time, break time or approved assistive technology for one candidate in this exam.
+adminExams.get('/:id/accommodations', asyncHandler(loadExam), asyncHandler(async (req, res) => {
+  const rows = await req.db.collection('accommodations').find({ examId: req.exam._id }).toArray();
+  res.json({ accommodations: rows.map(accommodationDto) });
+}));
+
+adminExams.put('/:id/accommodations/:userId', asyncHandler(loadExam), asyncHandler(async (req, res) => {
+  const { db, exam } = req;
+  const userId = oid(req.params.userId);
+  if (!userId) return res.status(400).json({ error: 'invalid_id' });
+  const { value, error } = readAccommodation(req.body);
+  if (error) return res.status(400).json({ error: 'invalid_input', detail: error });
+  const candidate = await db.collection('users').findOne({ _id: userId, role: 'candidate', ...studentScope(req) }, { projection: { orgId: 1, email: 1 } });
+  if (!candidate || !isAssigned(exam, userId, candidate.orgId ?? null)) return res.status(404).json({ error: 'not_found', detail: 'That candidate is not assigned to this exam.' });
+  const session = await db.collection('examSessions').findOne({ scheduledExamId: exam._id, userId });
+  if (session && (DONE.includes(session.status) || session.finalizing)) return res.status(409).json({ error: 'locked', detail: 'This candidate has already submitted the exam.' });
+  const before = await db.collection('accommodations').findOne({ examId: exam._id, userId });
+  const now = new Date();
+  await db.collection('accommodations').updateOne(
+    { examId: exam._id, userId },
+    { $set: { ...value, orgId: exam.orgId ?? null, updatedAt: now, updatedBy: oid(req.userId) }, $setOnInsert: { createdAt: now } },
+    { upsert: true },
+  );
+  const saved = await db.collection('accommodations').findOne({ examId: exam._id, userId });
+  // an attempt already under way gets its new end time at once
+  if (session) await db.collection('examSessions').updateOne({ _id: session._id }, { $set: { deadlineAt: personalDeadline(exam, saved) } });
+  await refreshKeyReveal(db, exam);
+  await recordAudit(db, req, {
+    action: 'accommodation.set',
+    orgId: exam.orgId,
+    target: { type: 'candidate', id: userId, label: `${candidate.email ?? ''} · ${exam.title}` },
+    before: before ? { extraMinutes: before.extraMinutes, breakMinutes: before.breakMinutes, assistiveTech: before.assistiveTech } : null,
+    after: { extraMinutes: value.extraMinutes, breakMinutes: value.breakMinutes, assistiveTech: value.assistiveTech },
+  });
+  res.json({ accommodation: accommodationDto(saved) });
+}));
+
+adminExams.delete('/:id/accommodations/:userId', asyncHandler(loadExam), asyncHandler(async (req, res) => {
+  const { db, exam } = req;
+  const userId = oid(req.params.userId);
+  if (!userId) return res.status(400).json({ error: 'invalid_id' });
+  const gone = await db.collection('accommodations').findOneAndDelete({ examId: exam._id, userId });
+  const removed = gone?.value !== undefined ? gone.value : gone;
+  if (!removed?._id) return res.status(404).json({ error: 'not_found' });
+  const session = await db.collection('examSessions').findOne({ scheduledExamId: exam._id, userId });
+  if (session && !DONE.includes(session.status) && !session.finalizing) await db.collection('examSessions').updateOne({ _id: session._id }, { $set: { deadlineAt: examEnd(exam) } });
+  await refreshKeyReveal(db, exam);
+  await recordAudit(db, req, {
+    action: 'accommodation.remove',
+    orgId: exam.orgId,
+    target: { type: 'candidate', id: userId, label: exam.title },
+    before: { extraMinutes: removed.extraMinutes, breakMinutes: removed.breakMinutes, assistiveTech: removed.assistiveTech },
+  });
+  res.json({ ok: true });
+}));
+
 // =========================================================================== admin: mail agent
 
 export const adminMail = express.Router();
@@ -604,10 +661,13 @@ candidateExams.get('/mine', asyncHandler(async (req, res) => {
     ? await db.collection('examSessions').find({ userId: me, scheduledExamId: { $in: mine.map((e) => e._id) } }).project({ scheduledExamId: 1, status: 1, scheduledPct: 1, scheduledScore: 1, scheduledMax: 1, endedAt: 1 }).toArray()
     : [];
   const sBy = new Map(sessions.map((s) => [String(s.scheduledExamId), s]));
+  const accommodations = mine.length ? await db.collection('accommodations').find({ userId: me, examId: { $in: mine.map((e) => e._id) } }).toArray() : [];
+  const aBy = new Map(accommodations.map((a) => [String(a.examId), a]));
   res.json({
     serverNow: new Date(),
     exams: mine.map((e) => {
       const s = sBy.get(String(e._id));
+      const accommodation = aBy.get(String(e._id));
       const phase = examPhase(e);
       const lateCutoff = e.lateEntryMin ? new Date(new Date(e.startAt).getTime() + e.lateEntryMin * 60_000) : null;
       return {
@@ -623,6 +683,9 @@ candidateExams.get('/mine', asyncHandler(async (req, res) => {
         totalPoints: e.totalPoints,
         phase,
         joinBy: lateCutoff,
+        // with an accommodation, this candidate's own end time and what applies to them
+        myEndAt: accommodation ? personalDeadline(e, accommodation) : examEnd(e),
+        accommodation: accommodation ? { extraMinutes: accommodation.extraMinutes ?? 0, breakMinutes: accommodation.breakMinutes ?? 0, assistiveTech: Boolean(accommodation.assistiveTech), note: accommodation.note ?? '' } : null,
         attempt: s ? { sessionId: String(s._id), status: s.status, pct: s.scheduledPct ?? null, score: s.scheduledScore ?? null, maxScore: s.scheduledMax ?? null, endedAt: s.endedAt ?? null } : null,
       };
     }),
@@ -641,7 +704,9 @@ candidateExams.post('/:id/start', asyncHandler(async (req, res) => {
   if (!exam || !isAssigned(exam, me, myOrg)) return res.status(404).json({ error: 'not_found', detail: 'This exam is not assigned to you.' });
   const now = Date.now();
   const start = new Date(exam.startAt).getTime();
-  const end = examEnd(exam).getTime();
+  // with an accommodation, this candidate's window closes later
+  const accommodation = await db.collection('accommodations').findOne({ examId: exam._id, userId: me });
+  const end = personalDeadline(exam, accommodation).getTime();
   if (now < start) return res.status(409).json({ error: 'not_open', detail: 'This exam has not started yet.', startAt: exam.startAt });
   if (now >= end) return res.status(409).json({ error: 'closed', detail: 'This exam has ended.' });
 
@@ -684,7 +749,8 @@ candidateExams.post('/:id/start', asyncHandler(async (req, res) => {
         examTitle: exam.title,
         questionIds,
         questionRound: 'scheduled',
-        deadlineAt: examEnd(exam),
+        deadlineAt: personalDeadline(exam, accommodation),
+        keyRevealAt: exam.keyRevealAt ?? examEnd(exam),
         faceGateAttempts: 0,
         faceGatePassedAt: null,
         startedAt,

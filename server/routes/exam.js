@@ -1,6 +1,8 @@
 import { groqEnabled, groqJson, groqTranscribe } from '../lib/groq.js';
 import { createHash } from 'node:crypto';
 import { effectiveScore } from '../lib/review.js';
+import { consentRequired, hasConsent } from '../lib/consent.js';
+import { ASSISTIVE_EXEMPT_TYPES, findAccommodation } from '../lib/accommodations.js';
 import { scoreResponse } from '../lib/scoring.js';
 import express from 'express';
 import { ObjectId } from 'mongodb';
@@ -130,7 +132,9 @@ router.get('/sessions/:id/report', requireAuth, loadOwnedSession, asyncHandler(a
   // generated interview questions replace the generic ones for that session
   const hasOwn = questions.some((q) => q.sessionId);
   const reportQuestions = hasOwn ? questions.filter((q) => q.sessionId || q.round !== 'technical_interview') : questions;
-  const windowOver = !isScheduled(session) || !session.deadlineAt || Date.now() > new Date(session.deadlineAt).getTime() + 60_000;
+  // a scheduled exam's key opens only after the last candidate's own end time (accommodations add time)
+  const closesAt = Math.max(session.deadlineAt ? new Date(session.deadlineAt).getTime() : 0, session.keyRevealAt ? new Date(session.keyRevealAt).getTime() : 0);
+  const windowOver = !isScheduled(session) || !closesAt || Date.now() > closesAt + 60_000;
   const ended = (['submitted', 'auto_submitted'].includes(session.status) && windowOver) || req.role === 'recruiter';
   const summary = new Map();
   const questionReport = reportQuestions.map((question) => {
@@ -777,8 +781,18 @@ router.post('/sessions/:id/violations', requireAuth, loadOwnedSession, asyncHand
   const { type, severity, message, snapshotBase64 } = req.body ?? {};
   if (!type || !severity || !message) return res.status(400).json({ error: 'invalid_input' });
 
+  // approved assistive technology: these events are noted for the record but are not proctoring flags
+  if (isScheduled(req.session) && ASSISTIVE_EXEMPT_TYPES.includes(type)) {
+    const accommodation = await findAccommodation(req.db, req.session.scheduledExamId, req.session.userId);
+    if (accommodation?.assistiveTech) {
+      await req.db.collection('assistiveEvents').insertOne({ sessionId: req.session._id, userId: req.session.userId, type, createdAt: new Date() });
+      return res.status(201).json({ ok: true, exempt: true });
+    }
+  }
+
+  // a snapshot is stored only with the candidate's consent to the camera notice; the flag itself is kept either way
   let snapshotFileId = null;
-  if (snapshotBase64) {
+  if (snapshotBase64 && await hasConsent(req.db, req.session.userId, 'camera')) {
     const bucket = await getSnapshotBucket();
     const buffer = Buffer.from(snapshotBase64, 'base64');
     const uploadStream = bucket.openUploadStream(`${req.session.userId}_${req.session._id}_${Date.now()}.jpg`, {
@@ -804,7 +818,15 @@ router.post('/sessions/:id/violations', requireAuth, loadOwnedSession, asyncHand
   res.status(201).json({ ok: true });
 }));
 
-router.post('/sessions/:id/speaking-recordings', requireAuth, loadOwnedSession, asyncHandler(async (req, res) => {
+/** Recordings are stored only after the candidate accepted the current notices. */
+const requireConsent = (...notices) => asyncHandler(async (req, res, next) => {
+  for (const notice of notices) {
+    if (!(await hasConsent(req.db, req.session.userId, notice))) return consentRequired(res, notice);
+  }
+  next();
+});
+
+router.post('/sessions/:id/speaking-recordings', requireAuth, loadOwnedSession, requireConsent('recording'), asyncHandler(async (req, res) => {
   const { questionId, mediaBase64, contentType } = req.body ?? {};
   if (!questionId || typeof mediaBase64 !== 'string' || !mediaBase64 || typeof contentType !== 'string') {
     return res.status(400).json({ error: 'invalid_input', detail: 'questionId, mediaBase64, and contentType are required' });
@@ -833,7 +855,7 @@ router.post('/sessions/:id/speaking-recordings', requireAuth, loadOwnedSession, 
   res.status(201).json({ ok: true });
 }));
 
-router.post('/sessions/:id/voice-recordings', requireAuth, loadOwnedSession, asyncHandler(async (req, res) => {
+router.post('/sessions/:id/voice-recordings', requireAuth, loadOwnedSession, requireConsent('microphone', 'recording'), asyncHandler(async (req, res) => {
   const { questionId, mediaBase64, contentType } = req.body ?? {};
   if (!questionId || typeof mediaBase64 !== 'string' || !mediaBase64 || typeof contentType !== 'string' || !contentType.startsWith('audio/')) {
     return res.status(400).json({ error: 'invalid_input', detail: 'questionId, audio data, and an audio content type are required' });

@@ -11,6 +11,7 @@ test('audit summaries drop secrets, answers, keys and biometric data at any dept
     score: 3, startAt: new Date('2026-12-28T10:00:00Z'), id: new ObjectId('000000000000000000000002'),
   });
   assert.deepEqual(s, { title: 'Final', nested: { status: 'ok', reason: 'regraded' }, score: 3, startAt: '2026-12-28T10:00:00.000Z', id: '000000000000000000000002' });
+  assert.deepEqual(safeSummary({ recordings: 3, snapshotsDays: null, snapshots: ['AAAA'] }), { recordings: 3, snapshotsDays: null }, 'count keys keep numbers only');
   assert.equal(safeSummary('x'.repeat(500)).length, 201);
   assert.equal(safeSummary(Array.from({ length: 80 }, (_, i) => i)).length, 51);
 });

@@ -4,7 +4,8 @@
 // traffic-driven ticks): every job is claimed with an atomic update before it runs, and every email
 // has a unique dedupe key, so nobody is mailed twice.
 import { ObjectId } from 'mongodb';
-import { getDb } from '../db.js';
+import { getDb, getRecordingBucket, getSnapshotBucket } from '../db.js';
+import { maybeRunRetention } from './retention.js';
 import { deliver, examEmail, mailConfig, logMailError } from './mailer.js';
 import { groqEnabled, groqJson } from './groq.js';
 import { similarity } from './scoring.js';
@@ -406,7 +407,12 @@ export async function runDueJobs({ budgetMs = 20_000, lookaheadMin = 0 } = {}) {
       log.warn('closing overdue exam session failed', { sessionId: String(s._id), error: err.message });
     }
   }
-  if (summary.announced || summary.reminded || summary.sent || summary.failed || summary.closed) log.info('scheduler tick', summary);
+  // 5. retention: recordings and snapshots past their organization's period (at most hourly)
+  if (Date.now() - started < budgetMs) {
+    const purged = await maybeRunRetention(db, { recordings: await getRecordingBucket(), snapshots: await getSnapshotBucket() }, now);
+    if (purged?.length) summary.purged = purged.reduce((n, p) => n + p.recordings + p.snapshots, 0);
+  }
+  if (summary.announced || summary.reminded || summary.sent || summary.failed || summary.closed || summary.purged) log.info('scheduler tick', summary);
   return summary;
 }
 

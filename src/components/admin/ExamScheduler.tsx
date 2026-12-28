@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
-  AlertTriangle, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, BellRing, CalendarClock, Check, CheckCircle2, ChevronRight, Clock, Copy, Download,
+  Accessibility, AlertTriangle, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, BellRing, CalendarClock, Check, CheckCircle2, ChevronRight, Clock, Copy, Download,
   FileText, FileUp, ListChecks, UserCheck, Loader, Mail, Pencil, Plus, Radio, RefreshCw, Search, Send, Shuffle, Sparkles, Trash2, Upload, Users, Wand2, X, XCircle,
 } from 'lucide-react';
 import { apiGet, apiPost } from '@/lib/api';
@@ -10,9 +10,10 @@ import { Layers } from 'lucide-react';
 import TemplatesView from './TemplatesView';
 import GettingStarted from './GettingStarted';
 import { pdfToText } from '@/lib/pdfText';
+import AccommodationDialog from './AccommodationDialog';
 import {
   EXAM_TYPES, countdown, examsApi, fileToBase64, toLocalInput,
-  type ExamDetail, type ExamInput, type MailStatus, type PaperQuestion, type PaperQuestionType, type ParsedPaper, type RosterRow, type ScheduledExam,
+  type ExamDetail, type ExamInput, type MailStatus, type PaperQuestion, type PaperQuestionType, type ParsedPaper, type RosterRow, type ScheduledExam, type Accommodation,
 } from '@/lib/scheduledExams';
 
 export interface CandidateLite {
@@ -802,10 +803,13 @@ function ExamDetailView({ id, candidates, ReportView, onBack, onEdit, flash }: {
   const [report, setReport] = useState<any>(null);
   const [now, setNow] = useState(Date.now());
   const [q, setQ] = useState('');
+  const [accommodations, setAccommodations] = useState<Record<string, Accommodation>>({});
+  const [adjusting, setAdjusting] = useState<RosterRow | null>(null);
 
   const load = useCallback(async () => {
     try {
       setDetail(await examsApi.get(id));
+      examsApi.accommodations(id).then((r) => setAccommodations(Object.fromEntries(r.accommodations.map((a) => [a.userId, a])))).catch(() => {});
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not load the exam.');
     }
@@ -933,10 +937,10 @@ function ExamDetailView({ id, candidates, ReportView, onBack, onEdit, flash }: {
                     <div className="grid grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 sm:grid-cols-[2rem_minmax(0,1.4fr)_8rem_6rem_5rem_6rem]">
                       <span className="sx-mono text-[.7rem] text-white/30">{r.pct != null ? i + 1 : '·'}</span>
                       <span className="min-w-0"><span className="block truncate text-[.85rem] text-ivory">{r.name || r.email}</span><span className="block truncate text-[.7rem] text-white/35">{r.email}{r.department ? ` · ${r.department}` : ''}</span></span>
-                      <span className={`hidden text-[.75rem] sm:block ${st.cls}`}>{st.label}</span>
+                      <span className={`hidden text-[.75rem] sm:block ${st.cls}`}>{st.label}{accommodations[r.userId] && <span className="block text-[.68rem] text-champagne">accommodated</span>}</span>
                       <span className={`sx-mono text-right text-[.85rem] font-semibold ${tone(r.pct)}`}>{r.pct == null ? '—' : `${r.pct}%`}<span className="block text-[.65rem] font-normal text-white/35">{r.score != null ? `${r.score}/${r.maxScore}` : ''}</span></span>
                       <span className={`hidden text-right text-[.72rem] sm:block ${r.violations ? 'text-signal-red' : 'text-white/30'}`}>{r.violations ? `${r.violations} flag${r.violations === 1 ? '' : 's'}` : 'clean'}</span>
-                      <span className={`${r.status === 'pending_manual_review' ? 'col-span-full flex' : 'hidden'} justify-end gap-1.5 sm:col-span-1 sm:flex`}>{r.sessionId && r.status === 'pending_manual_review' && <button onClick={() => void act(`face-${r.sessionId}`, () => apiPost(`/api/admin/sessions/${r.sessionId}/face-approve`), `${r.name || r.email} can start the exam.`)} disabled={!!busy} className="inline-flex h-8 items-center gap-1 rounded-full border border-volt/40 px-3 text-[.72rem] text-volt hover:bg-volt/10 disabled:opacity-40"><UserCheck className="h-3 w-3" />Approve</button>}{r.sessionId && <button onClick={() => void showReport(r)} className={`inline-flex h-8 items-center gap-1 rounded-full border px-3 text-[.72rem] ${open ? 'border-volt/40 text-volt' : 'border-white/15 text-white/65 hover:text-ivory'}`}><FileText className="h-3 w-3" />{open ? 'Hide' : 'Report'}</button>}</span>
+                      <span className={`${r.status === 'pending_manual_review' ? 'col-span-full flex' : 'hidden'} justify-end gap-1.5 sm:col-span-1 sm:flex`}>{r.sessionId && r.status === 'pending_manual_review' && <button onClick={() => void act(`face-${r.sessionId}`, () => apiPost(`/api/admin/sessions/${r.sessionId}/face-approve`), `${r.name || r.email} can start the exam.`)} disabled={!!busy} className="inline-flex h-8 items-center gap-1 rounded-full border border-volt/40 px-3 text-[.72rem] text-volt hover:bg-volt/10 disabled:opacity-40"><UserCheck className="h-3 w-3" />Approve</button>}{!['submitted', 'auto_submitted'].includes(r.status) && exam.status === 'published' && <button onClick={() => setAdjusting(r)} aria-label={`Accommodation for ${r.name || r.email}`} className={`inline-flex h-8 items-center gap-1 rounded-full border px-3 text-[.72rem] ${accommodations[r.userId] ? 'border-champagne/40 text-champagne' : 'border-white/15 text-white/65 hover:text-ivory'}`}><Accessibility className="h-3 w-3" aria-hidden="true" />{accommodations[r.userId] ? `+${accommodations[r.userId].extraMinutes + accommodations[r.userId].breakMinutes}m` : 'Adjust'}</button>}{r.sessionId && <button onClick={() => void showReport(r)} className={`inline-flex h-8 items-center gap-1 rounded-full border px-3 text-[.72rem] ${open ? 'border-volt/40 text-volt' : 'border-white/15 text-white/65 hover:text-ivory'}`}><FileText className="h-3 w-3" />{open ? 'Hide' : 'Report'}</button>}</span>
                     </div>
                     {open && <div className="border-t border-white/[.05] bg-ink-950/40 p-4">{report ? <ReportView report={report} /> : <p className="flex items-center gap-2 text-sm text-white/45"><Loader className="h-4 w-4 animate-spin" /> Loading report…</p>}</div>}
                   </li>
@@ -995,6 +999,7 @@ function ExamDetailView({ id, candidates, ReportView, onBack, onEdit, flash }: {
         </section>
       )}
 
+      {adjusting && <AccommodationDialog examId={exam.id} candidate={adjusting} current={accommodations[adjusting.userId] ?? null} onClose={(changed) => { setAdjusting(null); if (changed) { flash('Accommodation saved.'); void load(); } }} />}
       <AnimatePresence>{sendOpen && <SendMailDialog exam={exam} candidates={candidates} onClose={(msg) => { setSendOpen(false); if (msg) { flash(msg); void load(); } }} />}</AnimatePresence>
     </div>
   );

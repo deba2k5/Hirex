@@ -97,13 +97,15 @@ const RoundView = ({ title, durationMin, questions, onSubmit, initialAnswers, on
           <h1 className="text-2xl font-bold text-white">{title}</h1>
           <div className="flex items-center gap-2">
             {onAutosave && (
-              <span className={`text-xs ${saveState === 'error' ? 'text-red-300' : 'text-white/45'}`}>
+              <span aria-live="polite" className={`text-xs ${saveState === 'error' ? 'text-red-300' : 'text-white/55'}`}>
                 {saveState === 'saving' ? 'Saving…' : saveState === 'saved' ? 'All answers saved' : saveState === 'error' ? 'Not saved: check your connection' : ''}
               </span>
             )}
-            <Badge className={`flex items-center gap-1 ${timeLeft <= 300 ? 'bg-red-600/80 text-white' : 'bg-white/[.06] text-white'}`}>
-              <Clock className="w-3 h-3" /> {formatTime(timeLeft)}
+            <Badge role="timer" aria-label={`Time left ${formatTime(timeLeft)}`} className={`flex items-center gap-1 ${timeLeft <= 300 ? 'bg-red-600/80 text-white' : 'bg-white/[.06] text-white'}`}>
+              <Clock className="w-3 h-3" aria-hidden="true" /> {formatTime(timeLeft)}
             </Badge>
+            {/* screen readers hear the time only at the warnings, not every second */}
+            <span className="sr-only" aria-live="assertive">{timeLeft === 300 ? '5 minutes left' : timeLeft === 60 ? '1 minute left' : ''}</span>
           </div>
         </div>
 
@@ -117,11 +119,12 @@ const RoundView = ({ title, durationMin, questions, onSubmit, initialAnswers, on
         <QuestionNavigator questions={questions} currentIndex={currentIndex} answers={answers} onSelect={setCurrentIndex} />
         <Card className="hirex-card">
           <CardHeader>
-            <CardTitle className="text-white text-lg whitespace-pre-wrap">{question.prompt}</CardTitle>
+            <CardTitle id={`q-${question.id}`} className="text-white text-lg whitespace-pre-wrap">{question.prompt}</CardTitle>
           </CardHeader>
           <CardContent>
             {question.qtype === 'mcq' && question.options ? (
               <RadioGroup
+                aria-labelledby={`q-${question.id}`}
                 value={answers[question.id] ?? ''}
                 onValueChange={(value) => setAnswer(question.id, value)}
               >
@@ -134,6 +137,7 @@ const RoundView = ({ title, durationMin, questions, onSubmit, initialAnswers, on
               </RadioGroup>
             ) : (
               <Textarea
+                aria-labelledby={`q-${question.id}`}
                 value={answers[question.id] ?? ''}
                 onChange={(e) => setAnswer(question.id, e.target.value)}
                 placeholder={question.subtopic === 'Short answer' ? 'Type a short answer…' : 'Type your answer here...'}

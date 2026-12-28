@@ -132,6 +132,8 @@ export interface MailStatus {
   lastTickAt: string | null;
 }
 
+export interface Accommodation { userId: string; extraMinutes: number; breakMinutes: number; assistiveTech: boolean; note: string; updatedAt?: string | null }
+
 export interface CandidateExam {
   id: string;
   title: string;
@@ -145,6 +147,9 @@ export interface CandidateExam {
   totalPoints: number;
   phase: ExamPhase;
   joinBy: string | null;
+  /** this candidate's own end time (later than endAt with an accommodation) */
+  myEndAt?: string;
+  accommodation?: { extraMinutes: number; breakMinutes: number; assistiveTech: boolean; note: string } | null;
   attempt: { sessionId: string; status: string; pct: number | null; score: number | null; maxScore: number | null; endedAt: string | null } | null;
 }
 
@@ -170,6 +175,9 @@ export const examsApi = {
     apiPost<{ queued: number; sent: number; failed: number; configured: boolean }>(`/api/admin/exams/${id}/send`, body),
   mailStatus: () => apiGet<MailStatus>('/api/admin/mail/status'),
   mailTest: (to: string) => apiPost<{ status: string; error: string | null }>('/api/admin/mail/test', { to }),
+  accommodations: (id: string) => apiGet<{ accommodations: Accommodation[] }>(`/api/admin/exams/${id}/accommodations`),
+  setAccommodation: (id: string, userId: string, body: Omit<Accommodation, 'userId' | 'updatedAt'>) => apiPut<{ accommodation: Accommodation }>(`/api/admin/exams/${id}/accommodations/${userId}`, body),
+  removeAccommodation: (id: string, userId: string) => apiDelete<{ ok: true }>(`/api/admin/exams/${id}/accommodations/${userId}`),
   mailRun: () => apiPost<{ summary: { announced: number; reminded: number; sent: number; failed: number; closed: number } }>('/api/admin/mail/run', {}),
   mailRetry: () => apiPost<{ requeued: number; sent: number; failed: number }>('/api/admin/mail/retry', {}),
   mine: () => apiGet<{ exams: CandidateExam[]; serverNow: string }>('/api/scheduled/mine'),

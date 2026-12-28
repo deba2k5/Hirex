@@ -1,3 +1,4 @@
+import RetentionSettings from './RetentionSettings';
 import { useEffect, useState } from 'react';
 import { Building2, Copy, Check, Loader, RefreshCw, Trash2, UserPlus } from 'lucide-react';
 import AnalyticsPanel, { AnalyticsOptOut } from './AnalyticsPanel';
@@ -139,6 +140,8 @@ export default function InstitutionPanel() {
           </ul>
         </section>
       )}
+
+      <RetentionSettings />
 
       <EnterpriseDialog open={renew} renew onClose={() => setRenew(false)} onDone={() => void load()} />
     </div>

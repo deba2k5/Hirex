@@ -3,6 +3,7 @@ import { Loader, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { apiGet } from '@/lib/api';
 import EnrollFace from '@/components/auth/EnrollFace';
+import ConsentGate from '@/components/privacy/ConsentGate';
 import ExamFaceGate from './ExamFaceGate';
 
 interface FaceCheckStepProps {
@@ -75,7 +76,13 @@ const FaceCheckStep = ({ sessionId, onCleared, onCancel }: FaceCheckStepProps) =
     };
   }, [stage, sessionStatus, onCleared]);
 
-  if (stage === 'enroll') return <EnrollFace onEnrolled={() => setStage('check')} onCancel={onCancel} />;
+  if (stage === 'enroll') {
+    return (
+      <ConsentGate notices={['face_enrollment']} onCancel={onCancel}>
+        <EnrollFace onEnrolled={() => setStage('check')} onCancel={onCancel} />
+      </ConsentGate>
+    );
+  }
   if (stage === 'check') {
     return <ExamFaceGate sessionId={sessionId} onUnlocked={onCleared} onManualReview={() => setStage('review')} onCancel={onCancel} />;
   }
@@ -93,7 +100,7 @@ const FaceCheckStep = ({ sessionId, onCleared, onCancel }: FaceCheckStepProps) =
             <p className="mt-2 text-sm text-white/70">
               Your face check is done. The exam opens here as soon as your recruiter confirms it is you. Keep this page open.
             </p>
-            <p className="mt-4 flex items-center justify-center gap-2 text-xs text-white/45"><Loader className="h-3.5 w-3.5 animate-spin" />Checking every few seconds</p>
+            <p className="mt-4 flex items-center justify-center gap-2 text-xs text-white/55"><Loader className="h-3.5 w-3.5 animate-spin" />Checking every few seconds</p>
           </>
         )}
         {stage === 'error' && <p className="text-sm text-red-300">{error}</p>}

@@ -5,6 +5,7 @@ import { apiGet, apiPost } from '@/lib/api';
 import { useAuthProfile } from '@/hooks/useAuthProfile';
 import AppHeader, { HeaderButton } from '@/components/shell/AppHeader';
 import UpgradeDialog from '@/components/billing/UpgradeDialog';
+import PrivacyDialog from '@/components/privacy/PrivacyDialog';
 import { billingApi, type ProStatus, type TrialStatus } from '@/lib/billing';
 import { ApiError } from '@/lib/api';
 import { Reveal, SpotlightCard } from '@/components/landing/motion';
@@ -135,6 +136,7 @@ const CompanySelect = ({ onSessionReady, onBack, onReports, onOpenReport }: Comp
   const { profile } = useAuthProfile();
   const [billingOpen, setBillingOpen] = useState(false);
   const [starting, setStarting] = useState<Section | null>(null);
+  const [privacyOpen, setPrivacyOpen] = useState(false);
   const [error, setError] = useState('');
   const [durations, setDurations] = useState<Record<string, number>>({});
   const [reports, setReports] = useState<ReportRow[]>([]);
@@ -221,8 +223,10 @@ const CompanySelect = ({ onSessionReady, onBack, onReports, onOpenReport }: Comp
           : payEnabled && <HeaderButton onClick={() => setUpgrade({ open: true })}><span className="text-volt">Go Pro</span></HeaderButton>}
         <HeaderButton onClick={() => setBillingOpen(true)}>Payments</HeaderButton>
         <HeaderButton onClick={onReports}>My reports</HeaderButton>
+        <HeaderButton onClick={() => setPrivacyOpen(true)}>Your data</HeaderButton>
         <HeaderButton onClick={onBack}>Log out</HeaderButton>
       </AppHeader>
+      <PrivacyDialog open={privacyOpen} onClose={() => setPrivacyOpen(false)} onDeleted={onBack} />
       <UpgradeDialog open={upgrade.open} reason={upgrade.reason} pro={pro} onClose={() => setUpgrade({ open: false })} onUpgraded={(p) => { setPro(p); void loadBilling(); }} />
       {profile && profile.emailVerified === false && <VerifyEmailBanner email={profile.email} />}
 

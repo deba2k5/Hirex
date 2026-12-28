@@ -2,7 +2,7 @@
 // A new collection that stores a sessionId must be added here, or its rows outlive the candidate.
 export const SESSION_COLLECTIONS = [
   'examResponses', 'candidateCvs', 'violations', 'speakingRecordings', 'voiceInterviewResponses',
-  'faceGateAttempts', 'questionBank', 'codeSubmissions', 'codeAssist',
+  'faceGateAttempts', 'questionBank', 'codeSubmissions', 'codeAssist', 'reviewRequests', 'assistiveEvents',
 ];
 
 /** Deletes a stored file; one that is already gone is fine, so an interrupted deletion can be retried. */
@@ -43,6 +43,9 @@ export async function deleteCandidateData(db, candidate, buckets) {
     db.collection('payments').deleteMany({ userId, status: { $ne: 'paid' } }),
     // exam emails hold the candidate's name and address, and may still be queued to send
     db.collection('mailOutbox').deleteMany({ userId }),
+    db.collection('consentRecords').deleteMany({ userId }),
+    db.collection('accommodations').deleteMany({ userId }),
+    db.collection('reviewRequests').deleteMany({ userId }),
   ]);
   await db.collection('users').deleteOne({ _id: userId, role: 'candidate' });
   return sessions.length;

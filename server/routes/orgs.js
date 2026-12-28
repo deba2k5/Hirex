@@ -9,6 +9,7 @@ import { invalidate } from '../lib/cache.js';
 import { normalizeIssuer } from '../lib/oidc.js';
 import { proStatus } from '../lib/razorpay.js';
 import { recordAudit } from '../lib/audit.js';
+import { MAX_RETENTION_DAYS, retentionDays } from '../lib/retention.js';
 
 export const orgRoutes = express.Router();
 
@@ -125,6 +126,37 @@ rec.post('/join-code', activeOnly, asyncHandler(async (req, res) => {
   invalidate('org', req.orgId);
   await recordAudit(db, req, { action: 'org.join_code_rotate', target: { type: 'organization', id: req.orgId } });
   res.json({ joinCode: code });
+}));
+
+// Data retention: how long recordings and proctoring snapshots are kept after an attempt ends.
+rec.get('/retention', asyncHandler(async (req, res) => {
+  const db = await getDb();
+  const org = req.orgId ? await db.collection('organizations').findOne({ _id: oid(req.orgId) }, { projection: { retention: 1 } }) : null;
+  const lock = await db.collection('schedulerLocks').findOne({ _id: 'retention' });
+  res.json({
+    own: req.orgId ? { recordingsDays: org?.retention?.recordingsDays ?? null, snapshotsDays: org?.retention?.snapshotsDays ?? null } : null,
+    effective: retentionDays(req.orgId ? org : null),
+    maxDays: MAX_RETENTION_DAYS,
+    lastRunAt: lock?.lastRunAt ?? null,
+  });
+}));
+
+rec.put('/retention', activeOnly, asyncHandler(async (req, res) => {
+  if (!req.orgId) return res.status(400).json({ error: 'invalid_input', detail: 'The platform default comes from RETENTION_RECORDINGS_DAYS and RETENTION_SNAPSHOTS_DAYS.' });
+  const read = (v) => {
+    if (v === null || v === '' || v === undefined) return null;
+    const n = Math.round(Number(v));
+    return Number.isFinite(n) && n >= 1 && n <= MAX_RETENTION_DAYS ? n : undefined;
+  };
+  const recordingsDays = read(req.body?.recordingsDays);
+  const snapshotsDays = read(req.body?.snapshotsDays);
+  if (recordingsDays === undefined || snapshotsDays === undefined) return res.status(400).json({ error: 'invalid_input', detail: `Use 1 to ${MAX_RETENTION_DAYS} days, or leave empty to keep them until an account is deleted.` });
+  const db = await getDb();
+  const before = (await db.collection('organizations').findOne({ _id: oid(req.orgId) }, { projection: { retention: 1 } }))?.retention ?? {};
+  await db.collection('organizations').updateOne({ _id: oid(req.orgId) }, { $set: { retention: { recordingsDays, snapshotsDays }, updatedAt: new Date() } });
+  invalidate('org', req.orgId);
+  await recordAudit(db, req, { action: 'org.retention_change', target: { type: 'organization', id: req.orgId }, before: { recordingsDays: before.recordingsDays ?? null, snapshotsDays: before.snapshotsDays ?? null }, after: { recordingsDays, snapshotsDays } });
+  res.json({ recordingsDays, snapshotsDays });
 }));
 
 orgRoutes.use('/', rec);

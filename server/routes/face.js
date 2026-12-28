@@ -5,6 +5,7 @@ import { requireAuth } from '../middleware/auth.js';
 import { isValidEmbedding, euclideanDistance, THRESHOLD } from '../lib/faceMatch.js';
 import { enrollOnce } from '../lib/faceGate.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
+import { consentRequired, hasConsent } from '../lib/consent.js';
 
 const router = express.Router();
 
@@ -21,6 +22,7 @@ router.post('/enroll', requireAuth, asyncHandler(async (req, res) => {
 
   // a deleted candidate's token stays valid until it expires; it must not store a face again
   if (!(await db.collection('users').findOne({ _id: userId }, { projection: { _id: 1 } }))) return res.status(404).json({ error: 'user_not_found' });
+  if (!(await hasConsent(db, userId, 'face_enrollment'))) return consentRequired(res, 'face_enrollment');
   if (!(await enrollOnce(db, userId, embedding, now))) {
     return res.status(409).json({ error: 'already_enrolled', detail: 'Your face is already enrolled. Ask your recruiter to reset it if you need to enroll again.' });
   }

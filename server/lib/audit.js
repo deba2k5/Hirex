@@ -10,6 +10,8 @@ const PLATFORM_ADMIN_ID = '000000000000000000000001';
 const SENSITIVE = /pass(word)?|secret|token|hash|key|answer|correct|response|embedding|descriptor|face|snapshot|recording|media|base64|transcript|questions|prompt|cv|otp|code$/i;
 // "code" is sensitive as a suffix (joinCode, institutionCode, submitted code), but these exact keys are useful
 const ALLOWED = new Set(['score', 'scoreBefore', 'scoreAfter', 'status', 'mode', 'title', 'reason', 'decision']);
+// counts and settings whose names look sensitive: kept only while they hold a number (or nothing)
+const NUMERIC_ONLY = new Set(['recordings', 'snapshots', 'recordingsDays', 'snapshotsDays']);
 
 /** A bounded, secret-free copy of an action's before/after details. */
 export function safeSummary(value, depth = 0) {
@@ -26,6 +28,10 @@ export function safeSummary(value, depth = 0) {
   if (typeof value === 'object') {
     const out = {};
     for (const [k, v] of Object.entries(value)) {
+      if (NUMERIC_ONLY.has(k)) {
+        if (typeof v === 'number' || v === null) out[k] = v;
+        continue;
+      }
       if (!ALLOWED.has(k) && SENSITIVE.test(k)) continue;
       out[k] = safeSummary(v, depth + 1);
     }
