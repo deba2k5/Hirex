@@ -1,5 +1,8 @@
 import { groqEnabled, groqJson, groqTranscribe } from '../lib/groq.js';
 import { createHash } from 'node:crypto';
+import { effectiveScore } from '../lib/review.js';
+import { consentRequired, hasConsent } from '../lib/consent.js';
+import { ASSISTIVE_EXEMPT_TYPES, findAccommodation } from '../lib/accommodations.js';
 import { scoreResponse } from '../lib/scoring.js';
 import express from 'express';
 import { ObjectId } from 'mongodb';
@@ -18,9 +21,6 @@ import { INTERVIEW_SECONDS, STAGES, gradeAndAsk, nextStage, openingQuestion, sta
 import { log } from '../lib/logger.js';
 import { extractDocumentText } from '../lib/documentText.js';
 import { finalizeScheduledSession } from '../lib/scheduler.js';
-import { effectiveScore } from '../lib/review.js';
-import { consentRequired, hasConsent } from '../lib/consent.js';
-import { ASSISTIVE_EXEMPT_TYPES, findAccommodation } from '../lib/accommodations.js';
 
 const router = express.Router();
 
