@@ -27,6 +27,7 @@ const LiveInterview = ({ onComplete, onBack }: LiveInterviewProps) => {
   const [showExitConfirmation, setShowExitConfirmation] = useState(false);
   const [showViolationsPanel, setShowViolationsPanel] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const completedRef = useRef(false);
 
   // Simplified monitoring states
   const [monitoringData, setMonitoringData] = useState<MonitoringData>({
@@ -350,15 +351,10 @@ const LiveInterview = ({ onComplete, onBack }: LiveInterviewProps) => {
       window.addEventListener('blur', handleWindowBlur);
       window.addEventListener('focus', handleWindowFocus);
 
-      // Timer
+      // Timer: only counts down. Completion on expiry runs from the effect below,
+      // so it always sees the latest answers instead of this render's closure.
       const timer = setInterval(() => {
-        setTimeLeft(prev => {
-          if (prev <= 1) {
-            handleComplete();
-            return 0;
-          }
-          return prev - 1;
-        });
+        setTimeLeft(prev => (prev <= 1 ? 0 : prev - 1));
       }, 1000);
 
       // Monitoring simulation - runs every 500ms for more responsive updates
@@ -388,6 +384,8 @@ const LiveInterview = ({ onComplete, onBack }: LiveInterviewProps) => {
   };
 
   const handleComplete = () => {
+    if (completedRef.current) return;
+    completedRef.current = true;
     const { totalScore } = calculateScore();
     console.log('Interview completed with answers:', answers);
     setShowResults(true);
@@ -395,6 +393,16 @@ const LiveInterview = ({ onComplete, onBack }: LiveInterviewProps) => {
       onComplete(totalScore);
     }, 3000);
   };
+
+  // Always call the newest handleComplete (fresh answers) when the timer expires.
+  const handleCompleteRef = useRef(handleComplete);
+  handleCompleteRef.current = handleComplete;
+
+  useEffect(() => {
+    if (isStarted && !isDisqualified && timeLeft === 0) {
+      handleCompleteRef.current();
+    }
+  }, [isStarted, isDisqualified, timeLeft]);
 
   const handleBackClick = () => {
     if (isStarted && Object.keys(answers).length > 0) {
