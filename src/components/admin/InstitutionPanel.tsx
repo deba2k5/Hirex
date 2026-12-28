@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Building2, Copy, Check, Loader, RefreshCw, Trash2, UserPlus } from 'lucide-react';
+import AnalyticsPanel, { AnalyticsOptOut } from './AnalyticsPanel';
 import { billingApi, rupees, type OrgResponse, type OrgInfo } from '@/lib/billing';
 import EnterpriseDialog from '@/components/billing/EnterpriseDialog';
 
@@ -59,6 +60,7 @@ export default function InstitutionPanel() {
       <div className="space-y-4">
         <p className="text-[.9rem] text-white/50">{orgs.length ? `${orgs.length} institution${orgs.length === 1 ? '' : 's'} on Hirex Enterprise.` : 'No institutions yet. Colleges buy Enterprise from the recruiter sign-in page.'}</p>
         <div className="grid gap-4 lg:grid-cols-2">{orgs.map((o) => <OrgCard key={o.id} org={o} />)}</div>
+        <AnalyticsPanel />
       </div>
     );
   }
@@ -70,6 +72,7 @@ export default function InstitutionPanel() {
 
   return (
     <div className="space-y-5">
+      <AnalyticsOptOut />
       {error && <p role="alert" className="rounded-xl border border-signal-red/30 bg-signal-red/10 p-4 text-sm text-red-200">{error}</p>}
       <div className="grid gap-5 lg:grid-cols-[1.2fr_1fr]">
         <section className="rounded-2xl border border-white/[.08] bg-ink-900/70 p-6">

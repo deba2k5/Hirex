@@ -1,4 +1,4 @@
-import { apiDelete, apiGet, apiPost } from '@/lib/api';
+import { apiDelete, apiDownload, apiGet, apiPost } from '@/lib/api';
 
 export interface Plan { id: string; name: string; amount: number; days: number; blurb: string; best: boolean }
 export interface EnterprisePlan { id: string; name: string; amount: number; days: number; recruiters: number; students: number; best: boolean }
@@ -16,13 +16,15 @@ export interface OrgResponse {
 export interface ProStatus { active: boolean; until: string | null; plan: string | null }
 export interface TrialStatus { attemptsPerSection: number; usedSections: string[] }
 export interface PaymentRow {
-  id: string; planId: string; planName: string; amount: number; currency: string; status: 'created' | 'paid' | 'failed';
+  id: string; planId: string; planName: string; amount: number; currency: string; status: 'created' | 'paid' | 'failed' | 'partially_refunded' | 'refunded';
+  displayStatus?: 'pending' | 'failed' | 'paid' | 'partially_refunded' | 'refunded'; refundedAmount?: number; receiptNo?: string | null;
+  refunds?: Array<{ refundId: string; amount: number; status: 'pending' | 'processed' | 'failed'; at: string }>;
   orderId: string; paymentId: string | null; method: string | null; createdAt: string; paidAt: string | null;
   name?: string | null; email?: string | null; lastError?: string | null;
 }
 export interface AdminBilling {
   config: { enabled: boolean; live: boolean; webhook: boolean; enforce: boolean; keyId: string | null };
-  summary: { revenue: number; paid: number; pending: number; activePro: number; activeOrgs: number };
+  summary: { revenue: number; refunded?: number; paid: number; pending: number; activePro: number; activeOrgs: number };
   payments: PaymentRow[];
 }
 
@@ -35,6 +37,10 @@ export const billingApi = {
   removeRecruiter: (id: string) => apiDelete<{ ok: true }>(`/api/org/recruiters/${id}`),
   rotateCode: () => apiPost<{ joinCode: string }>('/api/org/join-code', {}),
   join: (code: string) => apiPost<{ ok: true; institution: string; pro: ProStatus }>('/api/org/join', { code }),
+  receipt: (paymentId: string) => apiDownload(`/api/billing/receipts/${paymentId}`, 'hirex-receipt.html'),
+  refund: (paymentId: string, body: { amount?: number; reason: string; revokeAccess: boolean; idempotencyKey: string }) =>
+    apiPost<{ ok: true; paymentStatus: string; refundedAmount: number }>(`/api/admin/billing/payments/${paymentId}/refund`, body),
+  reconcile: (paymentId: string) => apiPost<{ changed: number }>(`/api/admin/billing/payments/${paymentId}/reconcile`, {}),
 };
 
 export const rupees = (paise: number) => `₹${(paise / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;

@@ -7,6 +7,7 @@ import { ObjectId } from 'mongodb';
 import { getDb } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
 import { toUserDto } from '../lib/sanitize.js';
+import { trackLater } from '../lib/analytics.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
 import { tickInBackground } from '../lib/scheduler.js';
 import { joinOrg } from '../lib/orgs.js';
@@ -73,6 +74,7 @@ router.post('/signup', asyncHandler(async (req, res) => {
   const { insertedId } = await users.insertOne(doc);
   doc._id = insertedId;
   authEvents.inc({ event: 'signup' });
+  trackLater(db, 'candidate.signed_up', { userId: insertedId, email: normalizedEmail, props: { via: institutionCode && String(institutionCode).trim() ? 'institution_code' : 'self' } });
   if (institutionCode && String(institutionCode).trim()) {
     const joined = await joinOrg(db, insertedId, institutionCode);
     if (!joined.ok) {

@@ -51,6 +51,8 @@ async function rz(method, path, body) {
 export const createOrder = (amount, receipt, notes) => rz('POST', '/orders', { amount, currency: 'INR', receipt, notes });
 export const fetchPayment = (id) => rz('GET', `/payments/${encodeURIComponent(id)}`);
 export const capturePayment = (id, amount) => rz('POST', `/payments/${encodeURIComponent(id)}/capture`, { amount, currency: 'INR' });
+export const createRefund = (paymentId, amount, notes) => rz('POST', `/payments/${encodeURIComponent(paymentId)}/refund`, { amount, speed: 'normal', notes });
+export const listRefunds = (paymentId) => rz('GET', `/payments/${encodeURIComponent(paymentId)}/refunds`);
 
 function safeEqualHex(a, b) {
   const x = Buffer.from(String(a), 'utf8'); const y = Buffer.from(String(b), 'utf8');

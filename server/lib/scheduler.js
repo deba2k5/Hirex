@@ -8,6 +8,7 @@ import { getDb } from '../db.js';
 import { deliver, examEmail, mailConfig, logMailError } from './mailer.js';
 import { groqEnabled, groqJson } from './groq.js';
 import { similarity } from './scoring.js';
+import { trackLater } from './analytics.js';
 import { log } from './logger.js';
 import { examSessions } from './metrics.js';
 
@@ -309,6 +310,8 @@ export async function finalizeScheduledSession(db, session, status = 'submitted'
       { _id: s._id },
       { $set: { status: finalStatus, endedAt, currentRound: null, scheduledScore: score, scheduledPct: pct, scheduledMax: maxScore, overallPct: pct, finalizing: false } },
     );
+    const examOrg = s.scheduledExamId ? (await db.collection('scheduledExams').findOne({ _id: s.scheduledExamId }, { projection: { orgId: 1 } }))?.orgId : null;
+    trackLater(db, 'exam.completed', { orgId: examOrg, userId: s.userId, props: { status: finalStatus }, dedupe: String(s._id) });
     examSessions.inc({ section: 'scheduled', event: finalStatus });
     return { score, maxScore, pct };
   } catch (err) {

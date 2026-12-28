@@ -7,6 +7,7 @@ import { deleteCandidateData, deleteSessionData } from '../lib/deletion.js';
 import { GATE_REVIEW } from '../lib/faceGate.js';
 import { instanceSnapshot } from '../lib/metrics.js';
 import { platformOnly, recruiterScope, studentScope } from '../lib/orgs.js';
+import { recordAudit } from '../lib/audit.js';
 
 const router = express.Router();
 // every console route: a recruiter, and for an institution's recruiter an active licence
@@ -130,6 +131,8 @@ router.delete('/candidates/:id', asyncHandler(async (req, res) => {
   const candidate = await db.collection('users').findOne({ _id: userId, role: 'candidate', ...studentScope(req) });
   if (!candidate) return res.status(404).json({ error: 'candidate_not_found' });
   const sessionsDeleted = await deleteCandidateData(db, candidate, await buckets());
+  // the event names the account by id only: the candidate's details are gone with it
+  await recordAudit(db, req, { action: 'candidate.delete', orgId: candidate.orgId, target: { type: 'candidate', id: userId }, after: { sessionsDeleted } });
   res.json({ deleted: true, candidateId: String(userId), sessionsDeleted });
 }));
 
@@ -138,10 +141,11 @@ router.delete('/candidates/:id/face', asyncHandler(async (req, res) => {
   const userId = parseObjectId(req.params.id);
   if (!userId) return res.status(400).json({ error: 'invalid_candidate' });
   const db = await getDb();
-  const candidate = await db.collection('users').findOne({ _id: userId, role: 'candidate', ...studentScope(req) }, { projection: { _id: 1 } });
+  const candidate = await db.collection('users').findOne({ _id: userId, role: 'candidate', ...studentScope(req) }, { projection: { _id: 1, orgId: 1, email: 1 } });
   if (!candidate) return res.status(404).json({ error: 'candidate_not_found' });
   await db.collection('faceEmbeddings').deleteMany({ userId });
   await db.collection('users').updateOne({ _id: userId }, { $set: { faceEnrolled: false, enrollmentStatus: 'pending', updatedAt: new Date() } });
+  await recordAudit(db, req, { action: 'candidate.face_reset', orgId: candidate.orgId, target: { type: 'candidate', id: userId, label: candidate.email } });
   res.json({ ok: true });
 }));
 
@@ -151,7 +155,7 @@ router.post('/sessions/:id/face-approve', asyncHandler(async (req, res) => {
   if (!sessionId) return res.status(400).json({ error: 'invalid_session' });
   const db = await getDb();
   const session = await db.collection('examSessions').findOne({ _id: sessionId });
-  const candidate = session && await db.collection('users').findOne({ _id: session.userId, role: 'candidate', ...studentScope(req) }, { projection: { _id: 1 } });
+  const candidate = session && await db.collection('users').findOne({ _id: session.userId, role: 'candidate', ...studentScope(req) }, { projection: { _id: 1, orgId: 1, email: 1 } });
   if (!candidate) return res.status(404).json({ error: 'session_not_found' });
   const now = new Date();
   const r = await db.collection('examSessions').updateOne(
@@ -159,6 +163,7 @@ router.post('/sessions/:id/face-approve', asyncHandler(async (req, res) => {
     { $set: { status: 'in_progress', currentRound: session.currentRound ?? 'technical', faceGatePassedAt: now, faceGateApprovedBy: req.userId, startedAt: now } },
   );
   if (!r.matchedCount) return res.status(409).json({ error: 'not_awaiting_review', detail: 'This session is not waiting for a face review.' });
+  await recordAudit(db, req, { action: 'session.face_approve', orgId: candidate.orgId, target: { type: 'session', id: sessionId, label: `${candidate.email ?? ''} · ${session.examTitle ?? session.section ?? ''}` } });
   res.json({ ok: true, status: 'in_progress' });
 }));
 
@@ -168,9 +173,10 @@ router.delete('/sessions/:id', asyncHandler(async (req, res) => {
   const db = await getDb();
   const session = await db.collection('examSessions').findOne({ _id: sessionId });
   if (!session) return res.status(404).json({ error: 'report_not_found' });
-  const candidate = await db.collection('users').findOne({ _id: session.userId, role: 'candidate', ...studentScope(req) }, { projection: { _id: 1 } });
+  const candidate = await db.collection('users').findOne({ _id: session.userId, role: 'candidate', ...studentScope(req) }, { projection: { _id: 1, orgId: 1, email: 1 } });
   if (!candidate) return res.status(404).json({ error: 'candidate_not_found' });
   await deleteSessionData(db, session, await buckets());
+  await recordAudit(db, req, { action: 'session.delete', orgId: candidate.orgId, target: { type: 'session', id: sessionId, label: `${candidate.email ?? ''} · ${session.examTitle ?? session.section ?? ''}` } });
   res.json({ deleted: true, sessionId: String(sessionId) });
 }));
 

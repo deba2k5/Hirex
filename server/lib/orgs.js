@@ -6,6 +6,7 @@ import { ObjectId } from 'mongodb';
 import { cached, invalidate } from './cache.js';
 import { hashPassword } from './passwords.js';
 import { log } from './logger.js';
+import { recruiterActive, trackLater } from './analytics.js';
 
 /** Amounts in paise. */
 export const ENTERPRISE_PLANS = {
@@ -48,6 +49,7 @@ export function recruiterScope(getDbFn, { allowExpired = false } = {}) {
       ]);
       if (!org || !me) return res.status(401).json({ error: 'unauthorized', detail: 'This login is no longer active.' });
       req.org = org;
+      recruiterActive(db, req);
       if (!allowExpired && !orgActive(org)) return res.status(403).json({ error: 'licence_expired', detail: 'Your Hirex Enterprise licence has expired. Renew it under Institution to continue.' });
       next();
     } catch (err) { next(err); }
@@ -118,6 +120,7 @@ export async function joinOrg(db, userId, code) {
   if (seat === 'not_claimed') return { ok: false, status: 409, error: 'already_member', detail: 'Your account is already joining an institution.' };
   if (seat === 'full') return { ok: false, status: 409, error: 'seats_full', detail: `This institution has reached its ${org.seats.students}-student limit.` };
   await grantPro();
+  trackLater(db, 'candidate.joined_org', { orgId: org._id, userId: user._id, email: user.email });
   return { ok: true, org };
 }
 
@@ -183,6 +186,7 @@ export async function applyEnterprise(db, pay) {
       validUntil: new Date(now.getTime() + plan.days * 86_400_000), joinCode: newJoinCode(), appliedOrders: [pay.orderId],
       contact: { name: p.name, email: p.email, phone: p.phone }, createdAt: now, updatedAt: now,
     });
+    trackLater(db, 'org.created', { orgId, email: p.email, dedupe: 'once' });
     const users = db.collection('users');
     const existing = await users.findOne({ email: p.email }, { projection: { orgId: 1 } });
     if (!existing) {

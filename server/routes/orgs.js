@@ -7,6 +7,7 @@ import { asyncHandler } from '../lib/asyncHandler.js';
 import { createRecruiter, joinOrg, oid, orgActive, orgDto, orgUsage, recruiterScope } from '../lib/orgs.js';
 import { invalidate } from '../lib/cache.js';
 import { proStatus } from '../lib/razorpay.js';
+import { recordAudit } from '../lib/audit.js';
 
 export const orgRoutes = express.Router();
 
@@ -52,6 +53,7 @@ rec.post('/recruiters', activeOnly, asyncHandler(async (req, res) => {
   const db = await getDb();
   const r = await createRecruiter(db, req.org, req.body ?? {});
   if (!r.ok) return res.status(r.status).json({ error: r.error, detail: r.detail });
+  await recordAudit(db, req, { action: 'recruiter.add', target: { type: 'recruiter', id: r.user._id, label: r.user.email }, after: { name: r.user.displayName } });
   res.status(201).json({ id: String(r.user._id), name: r.user.displayName, email: r.user.email });
 }));
 
@@ -61,8 +63,10 @@ rec.delete('/recruiters/:id', asyncHandler(async (req, res) => {
   if (!id) return res.status(400).json({ error: 'invalid_id' });
   if (String(id) === req.userId) return res.status(400).json({ error: 'invalid_input', detail: 'You cannot remove your own login.' });
   const db = await getDb();
-  const r = await db.collection('users').deleteOne({ _id: id, role: 'recruiter', orgId: oid(req.orgId) });
-  if (!r.deletedCount) return res.status(404).json({ error: 'not_found' });
+  const removed = await db.collection('users').findOneAndDelete({ _id: id, role: 'recruiter', orgId: oid(req.orgId) }, { projection: { email: 1 } });
+  const gone = removed?.value !== undefined ? removed.value : removed;
+  if (!gone?._id) return res.status(404).json({ error: 'not_found' });
+  await recordAudit(db, req, { action: 'recruiter.remove', target: { type: 'recruiter', id, label: gone.email } });
   res.json({ ok: true });
 }));
 
@@ -73,6 +77,7 @@ rec.post('/join-code', activeOnly, asyncHandler(async (req, res) => {
   const code = Array.from({ length: 8 }, () => abc[Math.floor(Math.random() * abc.length)]).join('');
   await db.collection('organizations').updateOne({ _id: oid(req.orgId) }, { $set: { joinCode: code, updatedAt: new Date() } });
   invalidate('org', req.orgId);
+  await recordAudit(db, req, { action: 'org.join_code_rotate', target: { type: 'organization', id: req.orgId } });
   res.json({ joinCode: code });
 }));
 
