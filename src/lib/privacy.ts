@@ -8,6 +8,7 @@ export interface DeletionReport { deleted: true; completedAt: string; removed: s
 export const privacyApi = {
   consent: () => apiGet<{ notices: Record<NoticeKey, Notice>; consent: Partial<Record<NoticeKey, ConsentChoice>> }>('/api/privacy/consent'),
   choose: (notice: NoticeKey, version: string, choice: 'accepted' | 'declined') => apiPost<{ notice: NoticeKey; version: string; choice: string; at: string }>('/api/privacy/consent', { notice, version, choice }),
+  exportPdf: () => apiDownload('/api/privacy/export.pdf', 'hirex-my-data.pdf'),
   exportData: () => apiDownload('/api/privacy/export', 'hirex-my-data.json'),
   deleteAccount: (password: string) => apiPost<DeletionReport>('/api/privacy/delete', { password }),
 };

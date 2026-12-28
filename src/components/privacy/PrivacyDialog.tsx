@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, Download, Loader, Trash2, X } from 'lucide-react';
+import { CheckCircle2, Download, FileJson, Loader, Trash2, X } from 'lucide-react';
 import { privacyApi, type ConsentChoice, type DeletionReport, type Notice, type NoticeKey } from '@/lib/privacy';
 import { clearToken } from '@/lib/api';
 
@@ -56,8 +56,11 @@ export default function PrivacyDialog({ open, onClose, onDeleted }: { open: bool
           <>
             <section className="mt-6">
               <h3 className="text-[1rem] text-ivory">Download your data</h3>
-              <p className="mt-1 text-[.85rem] text-white/55">One file with your account, attempts, answers, code, assistant chats, CVs, proctoring flags, review requests, payments and consent choices, plus links to your recordings and snapshots.</p>
-              <button onClick={() => void act('export', privacyApi.exportData)} disabled={!!busy} className="lx-btn-glass mt-3 inline-flex h-10 items-center gap-2 rounded-full px-5 text-[.82rem] disabled:opacity-50">{busy === 'export' ? <Loader className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Download className="h-4 w-4" aria-hidden="true" />} Download my data</button>
+              <p className="mt-1 text-[.85rem] text-white/55">A PDF with your account, attempts, answers, code, assistant chats, CVs, proctoring flags, review requests, payments and consent choices. The JSON file has the same records in full, in a form other apps can read, with links to your recordings and snapshots.</p>
+              <div className="mt-3 flex flex-wrap items-center gap-3">
+                <button onClick={() => void act('export-pdf', privacyApi.exportPdf)} disabled={!!busy} className="lx-btn-glass inline-flex h-10 items-center gap-2 rounded-full px-5 text-[.82rem] disabled:opacity-50">{busy === 'export-pdf' ? <Loader className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Download className="h-4 w-4" aria-hidden="true" />} Download my data (PDF)</button>
+                <button onClick={() => void act('export', privacyApi.exportData)} disabled={!!busy} className="inline-flex h-10 items-center gap-2 rounded-full px-3 text-[.8rem] text-white/60 underline-offset-4 hover:text-ivory hover:underline disabled:opacity-50">{busy === 'export' ? <Loader className="h-4 w-4 animate-spin" aria-hidden="true" /> : <FileJson className="h-4 w-4" aria-hidden="true" />} Complete data (JSON)</button>
+              </div>
             </section>
 
             <section className="mt-7">
