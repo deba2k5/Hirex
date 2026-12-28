@@ -102,20 +102,20 @@ const EnrollFace = ({ onEnrolled, onCancel }: EnrollFaceProps) => {
         <CardHeader className="space-y-2">
           <div className="flex items-center justify-between">
             <div>
-              <CardTitle className="text-2xl text-white">Register your face</CardTitle>
-              <CardDescription className="text-white/75">
+              <CardTitle className="text-2xl text-ink">Register your face</CardTitle>
+              <CardDescription className="text-ink/80">
                 This exam checks who is taking it. Look at the camera in good light; it takes a few seconds and is done once.
               </CardDescription>
             </div>
-            {status === 'complete' && <Badge className="bg-green-600 text-white">COMPLETE</Badge>}
-            {status === 'capturing' && <Badge className="bg-blue-500 text-white">CAPTURING</Badge>}
+            {status === 'complete' && <Badge className="bg-green-400 text-ink">COMPLETE</Badge>}
+            {status === 'capturing' && <Badge className="bg-blue-500 text-ink">CAPTURING</Badge>}
           </div>
         </CardHeader>
 
         <CardContent className="space-y-6">
           {status === 'capturing' && (
             <div className="space-y-2">
-              <div className="flex justify-between text-sm text-slate-300">
+              <div className="flex justify-between text-sm text-slate-700">
                 <span>Capture Progress</span>
                 <span>{progress}%</span>
               </div>
@@ -129,27 +129,27 @@ const EnrollFace = ({ onEnrolled, onCancel }: EnrollFaceProps) => {
               autoPlay
               muted
               playsInline
-              className="w-full h-64 bg-slate-700 rounded-lg object-cover"
+              className="w-full h-64 bg-slate-300 rounded-lg object-cover"
             />
           </div>
 
           {guidance && (
-            <div className="bg-amber-900/20 border border-amber-500/50 rounded-lg p-3 flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 text-amber-400 shrink-0" />
-              <p className="text-amber-300 text-sm">{guidance}</p>
+            <div className="bg-amber-100/20 border border-amber-500/50 rounded-lg p-3 flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+              <p className="text-amber-700 text-sm">{guidance}</p>
             </div>
           )}
 
           {status === 'error' && (
-            <div className="bg-red-900/20 border border-red-500/50 rounded-lg p-3">
-              <p className="text-red-300 text-sm">{errorMessage}</p>
+            <div className="bg-red-100/20 border border-red-500/50 rounded-lg p-3">
+              <p className="text-red-700 text-sm">{errorMessage}</p>
             </div>
           )}
 
           {status === 'complete' ? (
             <div className="text-center space-y-3 py-4">
-              <CheckCircle className="w-16 h-16 text-green-400 mx-auto" />
-              <p className="text-white text-lg font-semibold">Face registered. Starting the face check...</p>
+              <CheckCircle className="w-16 h-16 text-green-600 mx-auto" />
+              <p className="text-ink text-lg font-semibold">Face registered. Starting the face check...</p>
             </div>
           ) : (
             <Button
@@ -169,7 +169,7 @@ const EnrollFace = ({ onEnrolled, onCancel }: EnrollFaceProps) => {
           )}
 
           {onCancel && status !== 'complete' && (
-            <Button onClick={onCancel} variant="outline" className="w-full bg-transparent border-white/15 text-white/75 hover:bg-white/[.06]">
+            <Button onClick={onCancel} variant="outline" className="w-full bg-transparent border-ink/[.16] text-ink/80 hover:bg-ink/[.04]">
               Cancel
             </Button>
           )}

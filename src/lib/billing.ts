@@ -77,7 +77,7 @@ async function checkout<T>(order: Order, verifyPath: string): Promise<T> {
       name: 'Hirex by AIZenera',
       description: order.planName,
       prefill: order.prefill,
-      theme: { color: '#c8ff2e' },
+      theme: { color: '#1b48e8' },
       handler: async (r: RazorpayResponse) => {
         try { resolve(await apiPost<T>(verifyPath, r)); } catch (err) { reject(err); }
       },

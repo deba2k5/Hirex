@@ -7,7 +7,7 @@ const clearParams = () => window.history.replaceState(null, '', window.location.
 
 const Shell = ({ children }: { children: React.ReactNode }) => (
   <div className="hirex-app-shell flex min-h-screen items-center justify-center p-4">
-    <section className="w-full max-w-md rounded-[1.4rem] border border-white/10 bg-ink-900/80 p-6 sm:p-8">{children}</section>
+    <section className="w-full max-w-md rounded-2xl border border-ink/[.12] bg-white p-6 sm:p-8">{children}</section>
   </div>
 );
 
@@ -64,16 +64,16 @@ export default function AccountLinks({ link, onDone, onRecruiter }: {
     const mismatch = confirm.length > 0 && confirm !== password;
     return (
       <Shell>
-        <h1 className="text-2xl text-ivory">Choose a new password</h1>
-        <p className="mt-2 text-[.88rem] text-white/60">Your exams, results and reports stay as they are.</p>
+        <h1 className="text-2xl text-ink">Choose a new password</h1>
+        <p className="mt-2 text-[.88rem] text-ink/70">Your exams, results and reports stay as they are.</p>
         <form className="mt-5 space-y-3" onSubmit={(e) => { e.preventDefault(); void reset(); }}>
-          <label className="block text-[.75rem] text-white/60" htmlFor="new-password">New password (at least 8 characters)</label>
-          <input id="new-password" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} className="w-full rounded-xl border border-white/10 bg-ink-950 px-4 py-3 text-ivory outline-none focus:border-volt/50" />
-          <label className="block text-[.75rem] text-white/60" htmlFor="confirm-password">Type it again</label>
-          <input id="confirm-password" type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} aria-invalid={mismatch} className="w-full rounded-xl border border-white/10 bg-ink-950 px-4 py-3 text-ivory outline-none focus:border-volt/50" />
-          {mismatch && <p role="alert" className="text-[.8rem] text-red-200">The two passwords do not match.</p>}
+          <label className="block text-[.75rem] text-ink/70" htmlFor="new-password">New password (at least 8 characters)</label>
+          <input id="new-password" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} className="w-full rounded-xl border border-ink/[.12] bg-white px-4 py-3 text-ink outline-none focus:border-brand/50" />
+          <label className="block text-[.75rem] text-ink/70" htmlFor="confirm-password">Type it again</label>
+          <input id="confirm-password" type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} aria-invalid={mismatch} className="w-full rounded-xl border border-ink/[.12] bg-white px-4 py-3 text-ink outline-none focus:border-brand/50" />
+          {mismatch && <p role="alert" className="text-[.8rem] text-red-800">The two passwords do not match.</p>}
           <button type="submit" disabled={password.length < 8 || confirm !== password} className="lx-btn-gold h-12 w-full rounded-full text-[.9rem] disabled:opacity-40">Save new password</button>
-          <button type="button" onClick={finish} className="w-full text-[.82rem] text-white/50 hover:text-ivory">Cancel</button>
+          <button type="button" onClick={finish} className="w-full text-[.82rem] text-ink/65 hover:text-ink">Cancel</button>
         </form>
       </Shell>
     );
@@ -81,11 +81,11 @@ export default function AccountLinks({ link, onDone, onRecruiter }: {
   return (
     <Shell>
       {state === 'working' ? (
-        <p className="flex items-center gap-2 text-white/70" role="status"><Loader className="h-4 w-4 animate-spin" aria-hidden="true" /> One moment…</p>
+        <p className="flex items-center gap-2 text-ink/75" role="status"><Loader className="h-4 w-4 animate-spin" aria-hidden="true" /> One moment…</p>
       ) : (
         <div role={state === 'error' ? 'alert' : 'status'}>
-          <p className="flex items-start gap-2 text-[1rem] text-ivory">
-            {state === 'ok' ? <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-volt" aria-hidden="true" /> : <XCircle className="mt-0.5 h-5 w-5 shrink-0 text-signal-red" aria-hidden="true" />} {message}
+          <p className="flex items-start gap-2 text-[1rem] text-ink">
+            {state === 'ok' ? <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-brand" aria-hidden="true" /> : <XCircle className="mt-0.5 h-5 w-5 shrink-0 text-signal-red" aria-hidden="true" />} {message}
           </p>
           <button onClick={finish} className="lx-btn-gold mt-6 h-11 w-full rounded-full text-[.88rem]">Continue</button>
         </div>

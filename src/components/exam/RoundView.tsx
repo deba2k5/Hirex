@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Label } from '@/components/ui/label';
@@ -10,6 +9,7 @@ import { ChevronLeft, ChevronRight, Clock } from 'lucide-react';
 import type { QuestionBankRow } from '@/lib/examRounds';
 import { scoreAnswer } from '@/lib/examRounds';
 import QuestionNavigator from './QuestionNavigator';
+import EmptyRound from './EmptyRound';
 
 interface RoundViewProps {
   title: string;
@@ -25,9 +25,8 @@ interface RoundViewProps {
 }
 
 const formatTime = (seconds: number) => {
-  const m = Math.floor(seconds / 60);
-  const s = seconds % 60;
-  return `${m}:${s.toString().padStart(2, '0')}`;
+  const t = Math.max(0, Math.floor(seconds));
+  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
 };
 
 /** Shared question-navigation + timer UI for Technical/Personal/HR rounds — question shape differs, structure doesn't. */
@@ -80,11 +79,7 @@ const RoundView = ({ title, durationMin, questions, onSubmit, initialAnswers, on
   }, [timeLeft]);
 
   if (questions.length === 0) {
-    return (
-      <div className="hirex-app-shell min-h-screen flex items-center justify-center">
-        <p className="text-white">No questions configured for this round yet.</p>
-      </div>
-    );
+    return <EmptyRound section={title || 'This round'} />;
   }
 
   const question = questions[currentIndex];
@@ -94,23 +89,23 @@ const RoundView = ({ title, durationMin, questions, onSubmit, initialAnswers, on
     <div className="hirex-app-shell min-h-screen p-4">
       <div className="max-w-6xl mx-auto py-8 space-y-6">
         <div className="flex items-center justify-between">
-          <h1 className="text-2xl font-bold text-white">{title}</h1>
+          <h1 className="text-2xl font-bold text-ink">{title}</h1>
           <div className="flex items-center gap-2">
             {onAutosave && (
-              <span aria-live="polite" className={`text-xs ${saveState === 'error' ? 'text-red-300' : 'text-white/55'}`}>
+              <span aria-live="polite" className={`text-xs ${saveState === 'error' ? 'text-red-700' : 'text-ink/65'}`}>
                 {saveState === 'saving' ? 'Saving…' : saveState === 'saved' ? 'All answers saved' : saveState === 'error' ? 'Not saved: check your connection' : ''}
               </span>
             )}
-            <Badge role="timer" aria-label={`Time left ${formatTime(timeLeft)}`} className={`flex items-center gap-1 ${timeLeft <= 300 ? 'bg-red-600/80 text-white' : 'bg-white/[.06] text-white'}`}>
-              <Clock className="w-3 h-3" aria-hidden="true" /> {formatTime(timeLeft)}
-            </Badge>
+            <span role="timer" aria-label={`Time left ${formatTime(timeLeft)}`} className={`sx-mono inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[.82rem] font-medium tabular-nums ${timeLeft <= 300 ? 'border-signal-red/30 bg-[#fdecee] text-[#9b1226]' : 'border-[#e4e4ea] bg-white text-ink'}`}>
+              <Clock className="h-3.5 w-3.5" aria-hidden="true" /> {formatTime(timeLeft)}
+            </span>
             {/* screen readers hear the time only at the warnings, not every second */}
             <span className="sr-only" aria-live="assertive">{timeLeft === 300 ? '5 minutes left' : timeLeft === 60 ? '1 minute left' : ''}</span>
           </div>
         </div>
 
         <Progress value={((currentIndex + 1) / questions.length) * 100} className="h-2" />
-        <p className="text-white/55 text-sm">
+        <p className="text-ink/65 text-sm">
           Question {currentIndex + 1} of {questions.length} {question.category ? `· ${question.category}` : ''}
           {examMode && ` · ${question.points} mark${question.points === 1 ? '' : 's'}`}
         </p>
@@ -119,7 +114,7 @@ const RoundView = ({ title, durationMin, questions, onSubmit, initialAnswers, on
         <QuestionNavigator questions={questions} currentIndex={currentIndex} answers={answers} onSelect={setCurrentIndex} />
         <Card className="hirex-card">
           <CardHeader>
-            <CardTitle id={`q-${question.id}`} className="text-white text-lg whitespace-pre-wrap">{question.prompt}</CardTitle>
+            <CardTitle id={`q-${question.id}`} className="whitespace-pre-wrap text-[1.15rem] font-medium leading-snug tracking-[-0.015em] text-ink">{question.prompt}</CardTitle>
           </CardHeader>
           <CardContent>
             {question.qtype === 'mcq' && question.options ? (
@@ -128,12 +123,19 @@ const RoundView = ({ title, durationMin, questions, onSubmit, initialAnswers, on
                 value={answers[question.id] ?? ''}
                 onValueChange={(value) => setAnswer(question.id, value)}
               >
-                {question.options.map((option, k) => (
-                  <div key={option} className="flex items-center space-x-2 py-1">
-                    <RadioGroupItem value={option} id={`${question.id}-${k}`} />
-                    <Label htmlFor={`${question.id}-${k}`} className="text-white/75">{option}</Label>
-                  </div>
-                ))}
+                {question.options.map((option, k) => {
+                  const on = answers[question.id] === option;
+                  return (
+                    <Label
+                      key={option}
+                      htmlFor={`${question.id}-${k}`}
+                      className={`flex cursor-pointer items-center gap-3 rounded-lg border px-4 py-3.5 text-[.95rem] font-normal leading-snug text-ink transition-colors ${on ? 'border-brand bg-brand-soft' : 'border-[#e4e4ea] bg-white hover:border-[#c4cefa] hover:bg-[#f6f8ff]'}`}
+                    >
+                      <RadioGroupItem value={option} id={`${question.id}-${k}`} />
+                      {option}
+                    </Label>
+                  );
+                })}
               </RadioGroup>
             ) : (
               <Textarea
@@ -141,7 +143,7 @@ const RoundView = ({ title, durationMin, questions, onSubmit, initialAnswers, on
                 value={answers[question.id] ?? ''}
                 onChange={(e) => setAnswer(question.id, e.target.value)}
                 placeholder={question.subtopic === 'Short answer' ? 'Type a short answer…' : 'Type your answer here...'}
-                className={`${question.subtopic === 'Short answer' ? 'min-h-[70px]' : 'min-h-[160px]'} bg-white/[.06] border-white/15 text-white`}
+                className={`${question.subtopic === 'Short answer' ? 'min-h-[70px]' : 'min-h-[160px]'} border-[#dcdce2] bg-white text-[.95rem] text-ink focus-visible:ring-brand/20`}
               />
             )}
           </CardContent>
@@ -153,16 +155,16 @@ const RoundView = ({ title, durationMin, questions, onSubmit, initialAnswers, on
             variant="outline"
             disabled={currentIndex === 0}
             onClick={() => setCurrentIndex((i) => i - 1)}
-            className="bg-transparent border-white/15 text-white/75 hover:bg-white/[.06]"
+            className="lx-btn-glass rounded-full px-5"
           >
             <ChevronLeft className="w-4 h-4 mr-1" /> Previous
           </Button>
           {isLast ? (
-            <Button onClick={() => finish()} className="bg-green-600 hover:bg-green-700 text-white">
+            <Button onClick={() => finish()} className="rounded-full bg-brand px-6 text-white hover:bg-brand-deep">
               {examMode ? 'Submit exam' : 'Submit Round'}
             </Button>
           ) : (
-            <Button onClick={() => setCurrentIndex((i) => i + 1)} className="lx-btn-gold">
+            <Button onClick={() => setCurrentIndex((i) => i + 1)} className="lx-btn-gold rounded-full px-6">
               Next <ChevronRight className="w-4 h-4 ml-1" />
             </Button>
           )}

@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, Camera, Clock3, LogOut, MonitorUp, ShieldCheck } from 'lucide-react';
 import { apiGet, apiPost } from '@/lib/api';
 import { loadFaceLandmarker, detectFrame } from '@/lib/faceMesh';
 import { createStrikeTracker, createViolationPolicy, type ConfirmedViolation } from '@/utils/proctorEngine';
@@ -350,10 +349,10 @@ const ExamRunner = ({ sessionId, onExamComplete }: ExamRunnerProps) => {
   if (initError) {
     return (
       <div className="hirex-app-shell min-h-screen flex items-center justify-center p-4">
-        <Card className="w-full max-w-lg bg-ink-900 border-red-500/50">
+        <Card className="w-full max-w-lg bg-paper-50 border-red-500/50">
           <CardHeader>
-            <CardTitle className="text-white">{session?.currentRound ? ROUND_TITLES[session.currentRound] : 'This section'} could not open</CardTitle>
-            <CardDescription className="text-red-300">{initError}</CardDescription>
+            <CardTitle className="text-ink">{session?.currentRound ? ROUND_TITLES[session.currentRound] : 'This section'} could not open</CardTitle>
+            <CardDescription className="text-red-700">{initError}</CardDescription>
           </CardHeader>
           <CardContent>
             <Button onClick={exitExam} className="w-full lx-btn-gold">Back to your assessments</Button>
@@ -365,14 +364,24 @@ const ExamRunner = ({ sessionId, onExamComplete }: ExamRunnerProps) => {
 
   if (!secureExamStarted) {
     return (
-      <div className="hirex-app-shell min-h-screen flex items-center justify-center p-4">
-        <Card className="w-full max-w-lg hirex-card">
-          <CardHeader><CardTitle className="text-white">Proctored Exam</CardTitle><CardDescription className="text-white/75">Camera and screen sharing are required for proctoring. You can exit the exam at any time.</CardDescription></CardHeader>
-          <CardContent className="space-y-4">
-            <Button onClick={startSecureExam} className="w-full lx-btn-gold">Enable camera and screen sharing</Button>
-            <Button onClick={exitExam} variant="outline" className="w-full border-white/15 text-white/75">Exit</Button>
-          </CardContent>
-        </Card>
+      <div className="hirex-app-shell flex min-h-screen items-center justify-center p-4">
+        <div className="w-full max-w-lg rounded-xl border border-[#e4e4ea] bg-white p-7 shadow-[0_1px_2px_rgba(16,24,40,.04),0_24px_60px_-30px_rgba(16,24,60,.25)] sm:p-9">
+          <p className="mw-chip"><i><ShieldCheck /></i>Proctored section</p>
+          <h1 className="mt-5 text-[2.4rem] leading-none text-ink">Ready when <em>you are</em></h1>
+          <p className="mt-3 text-[.95rem] leading-relaxed text-ink/70">Camera and screen sharing are needed for proctoring. Share your entire screen when your browser asks. You can exit the exam at any time.</p>
+          <ul className="mt-6 divide-y divide-[#ececef] rounded-lg border border-[#ececef]">
+            {([[Camera, 'Camera', 'Checks that you are present and alone'], [MonitorUp, 'Entire screen', 'Stays shared until you submit'], [Clock3, 'Timer', 'Shown at the top while you answer']] as const).map(([Icon, t, d]) => (
+              <li key={t} className="flex items-center gap-3 px-4 py-3">
+                <span className="grid h-8 w-8 flex-none place-items-center rounded-full bg-brand-soft text-brand"><Icon className="h-4 w-4" /></span>
+                <span className="text-[.88rem]"><span className="font-medium text-ink">{t}</span><span className="block text-[.8rem] text-ink/60">{d}</span></span>
+              </li>
+            ))}
+          </ul>
+          <div className="mt-7 flex flex-col gap-2.5 sm:flex-row">
+            <button type="button" onClick={startSecureExam} className="lx-btn-gold inline-flex h-11 flex-1 items-center justify-center rounded-full px-5 text-[.9rem]">Enable camera and screen sharing</button>
+            <button type="button" onClick={exitExam} className="lx-btn-glass inline-flex h-11 items-center justify-center rounded-full px-6 text-[.9rem]">Exit</button>
+          </div>
+        </div>
       </div>
     );
   }
@@ -381,9 +390,9 @@ const ExamRunner = ({ sessionId, onExamComplete }: ExamRunnerProps) => {
     return (
       <div className="hirex-app-shell min-h-screen flex items-center justify-center p-6">
         <div className="w-full max-w-md text-center">
-          <div className="mx-auto mb-6 h-12 w-12 animate-spin rounded-full border-2 border-white/10 border-t-volt" />
-          <h2 className="text-2xl text-ivory">Submitting your exam</h2>
-          <p className="mt-3 text-sm leading-6 text-white/60">Multiple-choice answers are marked instantly; written answers are being marked by the AI. This can take a minute.</p>
+          <div className="mx-auto mb-6 h-12 w-12 animate-spin rounded-full border-2 border-ink/[.12] border-t-brand" />
+          <h2 className="text-2xl text-ink">Submitting your exam</h2>
+          <p className="mt-3 text-sm leading-6 text-ink/70">Multiple-choice answers are marked instantly; written answers are being marked by the AI. This can take a minute.</p>
         </div>
       </div>
     );
@@ -394,16 +403,16 @@ const ExamRunner = ({ sessionId, onExamComplete }: ExamRunnerProps) => {
     return (
       <div className="hirex-app-shell min-h-screen flex items-center justify-center p-6">
         <div className="w-full max-w-md text-center">
-          <div className="mx-auto mb-6 h-12 w-12 animate-spin rounded-full border-2 border-white/10 border-t-volt" />
-          <p className="sx-eyebrow text-volt">{preparing ? 'Fresh attempt' : 'Proctored exam'}</p>
-          <h2 className="mt-2 text-2xl text-ivory">{preparing ? 'Preparing your question set' : 'Loading your exam'}</h2>
+          <div className="mx-auto mb-6 h-12 w-12 animate-spin rounded-full border-2 border-ink/[.12] border-t-brand" />
+          <p className="sx-eyebrow text-brand">{preparing ? 'Fresh attempt' : 'Proctored exam'}</p>
+          <h2 className="mt-2 text-2xl text-ink">{preparing ? 'Preparing your question set' : 'Loading your exam'}</h2>
           {preparing && (
-            <p className="mt-3 text-sm leading-6 text-white/60">
+            <p className="mt-3 text-sm leading-6 text-ink/70">
               Every attempt gets its own questions. If you have already seen most of this section, new ones are being
               written and checked for you. This can take up to a minute.
             </p>
           )}
-          <Button onClick={exitExam} variant="outline" className="mt-8 border-white/15 text-white/70">Exit</Button>
+          <Button onClick={exitExam} variant="outline" className="mt-8 border-ink/[.16] text-ink/75">Exit</Button>
         </div>
       </div>
     );
@@ -444,22 +453,27 @@ const ExamRunner = ({ sessionId, onExamComplete }: ExamRunnerProps) => {
         autoPlay
         muted
         playsInline
-        className={isInterview ? 'pointer-events-none fixed bottom-0 right-0 z-0 h-px w-px opacity-0' : 'fixed bottom-4 right-4 w-40 h-32 object-cover rounded-lg border border-white/15 z-50'}
+        className={isInterview ? 'pointer-events-none fixed bottom-0 right-0 z-0 h-px w-px opacity-0' : 'fixed bottom-4 right-4 z-50 h-28 w-40 rounded-xl border-2 border-white bg-ink object-cover shadow-[0_10px_30px_-10px_rgba(16,24,60,.45)]'}
       />
-      {!isInterview && <Button onClick={exitExam} className="fixed bottom-4 left-4 z-50 bg-red-700 hover:bg-red-800 text-white">Exit exam</Button>}
+      {!isInterview && <button type="button" onClick={exitExam} className="fixed bottom-4 left-4 z-50 inline-flex h-10 items-center gap-2 rounded-full border border-[#e4e4ea] bg-white px-4 text-[.82rem] font-medium text-signal-red shadow-[0_6px_20px_-10px_rgba(16,24,60,.35)] transition-colors hover:border-signal-red/30 hover:bg-[#fff5f5]"><LogOut className="h-3.5 w-3.5" />Exit exam</button>}
 
       {liveViolations.length > 0 && (
         <div className={`fixed right-4 z-50 max-w-xs space-y-1 ${isInterview ? 'top-[4.6rem]' : 'top-4'}`}>
           {liveViolations.slice(-3).map((v, i) => (
-            <div key={i} className="bg-red-900/80 border border-red-500/50 rounded-lg p-2 flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 text-red-400 shrink-0" />
-              <p className="text-red-200 text-xs">{v.message}</p>
+            <div key={i} className="flex items-center gap-2 rounded-lg border border-[#f5c2c7] bg-[#fdecee] px-3 py-2 shadow-[0_6px_20px_-12px_rgba(155,18,38,.45)]">
+              <AlertTriangle className="h-4 w-4 shrink-0 text-[#9b1226]" />
+              <p className="text-xs text-[#9b1226]">{v.message}</p>
             </div>
           ))}
         </div>
       )}
 
-      {!isInterview && <Badge className="fixed top-4 left-4 z-50 bg-white/[.06] text-white">{session.currentRound === 'english' ? 'English Communication Round' : session.currentRound === 'scheduled' ? `Scheduled exam · ${session.examTitle ?? ''}` : ROUND_TITLES[session.currentRound]}</Badge>}
+      {!isInterview && (
+        <span className="fixed left-4 top-4 z-50 hidden items-center gap-2 rounded-full border border-[#e4e4ea] bg-white/90 px-3 py-1.5 text-[.74rem] font-medium text-ink/80 shadow-[0_1px_2px_rgba(16,24,40,.05)] backdrop-blur xl:inline-flex">
+          <span className="h-1.5 w-1.5 animate-pulse-ring rounded-full bg-brand" />
+          Proctoring on · {session.currentRound === 'english' ? 'English Communication' : session.currentRound === 'scheduled' ? `Scheduled exam · ${session.examTitle ?? ''}` : ROUND_TITLES[session.currentRound]}
+        </span>
+      )}
 
       {session.currentRound === 'english' ? (
         <EnglishCommunicationView

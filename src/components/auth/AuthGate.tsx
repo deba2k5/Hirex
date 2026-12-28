@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ArrowLeft, Building2, Eye, EyeOff, GraduationCap, IdCard, KeyRound, Lock, Mail, ShieldCheck, User as UserIcon, Video, FileCheck2 } from 'lucide-react';
+import MeadowStage from '@/components/shell/MeadowStage';
 import { apiPost, setToken } from '@/lib/api';
 import { BrandMark } from '@/components/landing/brand';
 import ForgotPassword from './ForgotPassword';
@@ -12,14 +13,14 @@ interface AuthGateProps {
 }
 
 const input =
-  'w-full rounded-xl border border-white/10 bg-white/[.04] py-3.5 pl-11 pr-4 text-[.95rem] text-ivory placeholder:text-white/30 outline-none transition focus:border-champagne/60 focus:bg-white/[.06] focus:ring-4 focus:ring-champagne/10';
+  'w-full rounded-lg border border-[#dcdce2] bg-white py-3 pl-11 pr-4 text-[.95rem] text-ink placeholder:text-ink/40 outline-none transition focus:border-brand focus:ring-4 focus:ring-brand/10';
 
 function Field({ label, icon, children }: { label: string; icon: ReactNode; children: ReactNode }) {
   return (
     <label className="block">
-      <span className="mb-2 block text-[.68rem] font-semibold uppercase tracking-[.18em] text-white/50">{label}</span>
+      <span className="mb-2 block text-[.8rem] font-medium text-ink/75">{label}</span>
       <span className="relative block">
-        <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-white/35">{icon}</span>
+        <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink/55">{icon}</span>
         {children}
       </span>
     </label>
@@ -86,18 +87,17 @@ const AuthGate = ({ onBack, onAuthenticated }: AuthGateProps) => {
   };
 
   return (
-    <div className="hirex-app-shell lx-grain relative grid min-h-screen overflow-hidden lg:grid-cols-[minmax(0,1fr)_1.05fr]">
+    <div className="relative grid min-h-screen overflow-hidden bg-white text-ink lg:grid-cols-[minmax(0,1fr)_1.05fr]">
       {/* ------------------------------------------------------------ the form */}
       <div className="relative z-10 flex items-center justify-center px-4 py-10 sm:px-10">
-        <div aria-hidden="true" className="pointer-events-none absolute -top-32 left-1/2 h-[420px] w-[560px] -translate-x-1/2 rounded-full bg-champagne/[.10] blur-[110px]" />
         <div className="relative w-full max-w-md">
-          <button onClick={onBack} className="mb-7 inline-flex items-center gap-2 text-sm text-white/50 transition-colors hover:text-ivory">
+          <button onClick={onBack} className="mb-7 inline-flex items-center gap-2 text-sm text-ink/65 transition-colors hover:text-ink">
             <ArrowLeft className="h-4 w-4" /> Back to site
           </button>
 
-          <div className="lx-glass rounded-[2rem] p-7 sm:p-9">
-            <BrandMark className="mb-6 h-12 w-12" />
-            <p className="sx-eyebrow text-volt">Candidate access</p>
+          <div>
+            <BrandMark className="mb-7 h-11 w-11" />
+            <p className="mw-chip"><i><UserIcon /></i>Candidate access</p>
             <AnimatePresence mode="wait" initial={false}>
               <motion.div
                 key={mode}
@@ -106,27 +106,27 @@ const AuthGate = ({ onBack, onAuthenticated }: AuthGateProps) => {
                 exit={{ opacity: 0, y: -6 }}
                 transition={{ duration: 0.25 }}
               >
-                <h1 className="mt-3 font-display text-[2.9rem] leading-none text-ivory">
-                  {mode === 'signup' ? <>Create your <em className="text-volt">account.</em></> : <>Welcome <em className="text-volt">back.</em></>}
+                <h1 className="mt-4 font-display text-[3.2rem] leading-none text-ink">
+                  {mode === 'signup' ? <>Create your <em>account</em></> : <>Welcome <em>back</em></>}
                 </h1>
-                <p className="mt-3 text-[.95rem] text-white/50">
+                <p className="mt-3 text-[.95rem] text-ink/65">
                   {mode === 'signup' ? 'Set up your candidate profile to take assessments.' : 'Sign in to continue to your assessments.'}
                 </p>
               </motion.div>
             </AnimatePresence>
 
             {/* mode switch */}
-            <div role="tablist" aria-label="Sign in or create an account" className="relative mt-7 grid grid-cols-2 rounded-full border border-white/10 bg-white/[.03] p-1">
+            <div role="tablist" aria-label="Sign in or create an account" className="relative mt-7 grid grid-cols-2 rounded-full bg-[#ededf0] p-1">
               {(['signin', 'signup'] as const).map((m) => (
                 <button
                   key={m}
                   role="tab"
                   aria-selected={mode === m}
                   onClick={() => switchMode(m)}
-                  className={`relative z-10 rounded-full py-2.5 text-[.82rem] font-medium transition-colors ${mode === m ? 'text-ink-950' : 'text-white/55 hover:text-ivory'}`}
+                  className={`relative z-10 rounded-full py-2.5 text-[.82rem] font-medium transition-colors ${mode === m ? 'text-ink' : 'text-ink/60 hover:text-ink'}`}
                 >
                   {mode === m && (
-                    <motion.span layoutId="auth-tab" className="absolute inset-0 -z-10 rounded-full bg-volt" transition={{ type: 'spring', stiffness: 400, damping: 34 }} />
+                    <motion.span layoutId="auth-tab" className="absolute inset-0 -z-10 rounded-full bg-white shadow-[0_1px_3px_rgba(16,24,40,.12)]" transition={{ type: 'spring', stiffness: 400, damping: 34 }} />
                   )}
                   {m === 'signin' ? 'Sign in' : 'Create account'}
                 </button>
@@ -140,13 +140,13 @@ const AuthGate = ({ onBack, onAuthenticated }: AuthGateProps) => {
                 <button
                   type="button"
                   onClick={() => accountApi.auth0Start(mode)}
-                  className="lx-btn-glass flex h-12 w-full items-center justify-center gap-2 rounded-full text-[.9rem] text-ivory"
+                  className="lx-btn-glass flex h-12 w-full items-center justify-center gap-2 rounded-lg text-[.9rem] text-ink"
                 >
                   <KeyRound className="h-4 w-4" aria-hidden="true" />
                   {mode === 'signup' ? 'Sign up with Auth0' : 'Continue with Auth0'}
                 </button>
-                <p className="mt-4 flex items-center gap-3 text-[.72rem] uppercase tracking-[.14em] text-white/35">
-                  <span className="h-px flex-1 bg-white/10" />or with email<span className="h-px flex-1 bg-white/10" />
+                <p className="mt-4 flex items-center gap-3 text-[.72rem] uppercase tracking-[.14em] text-ink/55">
+                  <span className="h-px flex-1 bg-[#e4e4ea]" />or with email<span className="h-px flex-1 bg-[#e4e4ea]" />
                 </p>
               </div>
             )}
@@ -158,7 +158,7 @@ const AuthGate = ({ onBack, onAuthenticated }: AuthGateProps) => {
               }}
             >
               {error && (
-                <div role="alert" className="rounded-xl border border-red-400/25 bg-red-500/10 px-4 py-3 text-sm text-red-200">
+                <div role="alert" className="rounded-xl border border-red-600/25 bg-red-500/10 px-4 py-3 text-sm text-red-800">
                   {error}
                 </div>
               )}
@@ -205,18 +205,18 @@ const AuthGate = ({ onBack, onAuthenticated }: AuthGateProps) => {
                   type="button"
                   onClick={() => setShowPassword((s) => !s)}
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1.5 text-white/40 transition-colors hover:text-ivory"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1.5 text-ink/55 transition-colors hover:text-ink"
                 >
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
               </Field>
-              {mode === 'signup' && <p className="-mt-1 text-xs text-white/55">At least 6 characters.</p>}
-              {mode === 'signin' && <button type="button" onClick={() => setForgot(true)} className="-mt-1 text-[.8rem] text-white/60 underline-offset-4 hover:text-ivory hover:underline">Forgot your password?</button>}
+              {mode === 'signup' && <p className="-mt-1 text-xs text-ink/65">At least 6 characters.</p>}
+              {mode === 'signin' && <button type="button" onClick={() => setForgot(true)} className="-mt-1 text-[.8rem] text-ink/70 underline-offset-4 hover:text-ink hover:underline">Forgot your password?</button>}
 
               <button
                 type="submit"
                 disabled={!canSubmit || isLoading}
-                className="lx-btn-gold mt-2 flex h-14 w-full items-center justify-center rounded-full text-[.95rem] disabled:cursor-not-allowed disabled:opacity-50"
+                className="lx-btn-gold mt-2 flex h-12 w-full items-center justify-center rounded-lg text-[.95rem] disabled:cursor-not-allowed"
               >
                 {isLoading ? 'Please wait…' : mode === 'signup' ? 'Create account' : 'Sign in'}
               </button>
@@ -227,47 +227,33 @@ const AuthGate = ({ onBack, onAuthenticated }: AuthGateProps) => {
         </div>
       </div>
 
-      {/* ------------------------------------------------------------ the brief */}
-      <aside className="relative hidden overflow-hidden border-l border-white/[.07] bg-ink-900/60 lg:flex lg:flex-col lg:justify-between lg:p-14">
-        <div aria-hidden="true" className="lx-grid pointer-events-none absolute inset-0 opacity-60" />
-        <div aria-hidden="true" className="pointer-events-none absolute -right-40 top-1/3 h-[520px] w-[520px] rounded-full bg-volt/[.07] blur-[120px]" />
-
-        <div className="relative flex items-center justify-between">
-          <span className="sx-eyebrow">Before you start</span>
-          <span className="sx-eyebrow flex items-center gap-2"><span className="h-1.5 w-1.5 rounded-full bg-volt" />Proctored</span>
-        </div>
-
-        <div className="relative">
-          <p className="text-[clamp(3rem,4.6vw,4.6rem)] font-semibold leading-[.92] tracking-[-0.055em] text-ivory">
-            A calm room to <span className="sx-serif text-volt">do your best work.</span>
+      {/* ------------------------------------------------------------ the brief, on the blue sky */}
+      <MeadowStage
+        eyebrow="Before you start"
+        aside={<><span className="h-1.5 w-1.5 rounded-full bg-white" />Proctored</>}
+        points={[
+          [ShieldCheck, 'Scored on the server, the same way for everyone'],
+          [Video, 'Camera and screen share only while a section runs'],
+          [FileCheck2, 'Every answer and event appears in your report'],
+        ].map(([Icon, text]) => {
+          const I = Icon as typeof ShieldCheck;
+          return <><I className="mt-1 h-4 w-4 flex-none" aria-hidden="true" />{text as string}</>;
+        })}
+      >
+        <div className="w-full max-w-[520px]">
+          <p className="font-display text-[clamp(2.8rem,4.2vw,4.2rem)] leading-[.98] tracking-[-0.045em]">
+            A calm room to <em className="sx-serif">do your best work</em>
           </p>
-          <ol className="mt-12 grid grid-cols-2 gap-x-8 gap-y-3 border-t border-white/10 pt-8">
+          <ol className="mt-10 grid grid-cols-2 gap-2">
             {['Hard Aptitude', 'English Communication', 'AI Literacy & Tech', 'Coding I · DSA', 'Coding II · AI-assisted', 'Voice interview'].map((t, i) => (
-              <li key={t} className="flex items-baseline gap-3 text-[.95rem] text-white/70">
-                <span className="sx-mono text-[.7rem] text-volt">0{i + 1}</span>
+              <li key={t} className="flex items-center gap-3 rounded-lg border border-white/20 bg-white/[.08] px-3.5 py-3 text-[.9rem] backdrop-blur-sm">
+                <span className="grid h-6 w-6 flex-none place-items-center rounded-full bg-white text-[.66rem] font-semibold text-brand">{i + 1}</span>
                 {t}
               </li>
             ))}
           </ol>
         </div>
-
-        <ul className="relative grid gap-px overflow-hidden rounded-2xl border border-white/10 bg-white/10 sm:grid-cols-3">
-          {[
-            [ShieldCheck, 'Fair', 'Scored on the server, by the same rules for everyone.'],
-            [Video, 'Proctored', 'Camera and screen share, only while a section runs.'],
-            [FileCheck2, 'Explained', 'Every answer and event appears in your report.'],
-          ].map(([Icon, t, d]) => {
-            const I = Icon as typeof ShieldCheck;
-            return (
-              <li key={t as string} className="bg-ink-950/90 p-5">
-                <I className="h-4 w-4 text-volt" />
-                <p className="mt-4 font-semibold tracking-[-0.02em] text-ivory">{t as string}</p>
-                <p className="mt-1 text-[.85rem] leading-snug text-white/50">{d as string}</p>
-              </li>
-            );
-          })}
-        </ul>
-      </aside>
+      </MeadowStage>
     </div>
   );
 };

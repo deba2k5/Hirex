@@ -32,9 +32,9 @@ interface Report {
 type Filter = 'all' | 'correct' | 'review' | 'unanswered';
 const RESULT_LABEL: Record<QuestionResult['result'], string> = { correct: 'Correct', review: 'Partial / incorrect', unanswered: 'Unanswered' };
 const RESULT_TONE: Record<QuestionResult['result'], string> = {
-  correct: 'border-volt/40 bg-volt/10 text-volt',
+  correct: 'border-brand/40 bg-brand/10 text-brand',
   review: 'border-signal-amber/40 bg-signal-amber/10 text-signal-amber',
-  unanswered: 'border-white/15 bg-white/[.04] text-white/55',
+  unanswered: 'border-ink/[.16] bg-paper-50 text-ink/65',
 };
 
 /** Splits an interview answer into its spoken part and submitted code ("Code (Python):\n…"). */
@@ -43,12 +43,12 @@ const splitCode = (answer: string) => {
   return m ? { text: answer.slice(0, m.index).trim(), lang: m[1], code: m[2] } : { text: answer, lang: '', code: '' };
 };
 
-const barTone = (pct: number) => (pct >= 70 ? 'bg-volt' : pct >= 40 ? 'bg-signal-amber' : 'bg-signal-red');
+const barTone = (pct: number) => (pct >= 70 ? 'bg-brand' : pct >= 40 ? 'bg-signal-amber-fill' : 'bg-signal-red');
 
 const Panel = ({ eyebrow, title, children, className = '' }: { eyebrow: string; title: string; children: React.ReactNode; className?: string }) => (
-  <section className={`report-break rounded-[1.4rem] border border-white/10 bg-ink-900/70 p-6 sm:p-8 ${className}`}>
-    <p className="sx-eyebrow text-volt">{eyebrow}</p>
-    <h2 className="mt-2 text-2xl font-semibold tracking-[-0.03em] text-ivory">{title}</h2>
+  <section className={`report-break rounded-2xl border border-ink/[.12] bg-white p-6 sm:p-8 ${className}`}>
+    <p className="sx-eyebrow text-brand">{eyebrow}</p>
+    <h2 className="mt-2 text-2xl text-ink">{title}</h2>
     <div className="mt-6">{children}</div>
   </section>
 );
@@ -59,13 +59,13 @@ const ScoreRing = ({ pct }: { pct: number }) => {
   return (
     <div className="relative h-36 w-36 shrink-0">
       <svg viewBox="0 0 120 120" className="h-full w-full -rotate-90">
-        <circle cx="60" cy="60" r={r} fill="none" stroke="rgba(237,234,227,.08)" strokeWidth="8" />
-        <circle cx="60" cy="60" r={r} fill="none" stroke="#c8ff2e" strokeWidth="8" strokeLinecap="round"
+        <circle cx="60" cy="60" r={r} fill="none" stroke="#ececf0" strokeWidth="8" />
+        <circle cx="60" cy="60" r={r} fill="none" stroke="#1b48e8" strokeWidth="8" strokeLinecap="round"
           strokeDasharray={c} strokeDashoffset={c * (1 - Math.min(100, Math.max(0, pct)) / 100)}
           style={{ transition: 'stroke-dashoffset 1.2s cubic-bezier(.2,.8,.2,1)' }} />
       </svg>
       <div className="absolute inset-0 grid place-items-center text-center">
-        <div><p className="text-4xl font-semibold tracking-[-0.05em] text-ivory">{pct}<span className="text-lg text-white/40">%</span></p><p className="sx-mono text-[10px] uppercase tracking-[.2em] text-white/45">overall</p></div>
+        <div><p className="font-display text-[2.8rem] leading-none text-ink">{pct}<span className="text-lg text-ink/55">%</span></p><p className="sx-mono text-[10px] uppercase tracking-[.2em] text-ink/60">overall</p></div>
       </div>
     </div>
   );
@@ -90,13 +90,13 @@ const ExamReport = ({ sessionId, onContinue }: { sessionId: string; onContinue: 
     [filter, report],
   );
 
-  if (error) return <div className="w-full max-w-lg rounded-[1.4rem] border border-signal-red/40 bg-ink-900 p-6 text-signal-red">{error}</div>;
+  if (error) return <div className="w-full max-w-lg rounded-2xl border border-signal-red/40 bg-paper-50 p-6 text-signal-red">{error}</div>;
   if (!report) {
     return (
-      <div className="w-full max-w-lg rounded-[1.4rem] border border-white/10 bg-ink-900/70 p-8">
-        <p className="sx-eyebrow text-volt">Report</p>
-        <p className="mt-3 text-lg text-ivory">Putting your report together…</p>
-        <div className="mt-5 h-1 overflow-hidden rounded-full bg-white/[.06]"><div className="h-full w-1/3 animate-pulse rounded-full bg-volt" /></div>
+      <div className="w-full max-w-lg rounded-2xl border border-ink/[.12] bg-white p-8">
+        <p className="sx-eyebrow text-brand">Report</p>
+        <p className="mt-3 text-lg text-ink">Putting your report together…</p>
+        <div className="mt-5 h-1 overflow-hidden rounded-full bg-paper-100"><div className="h-full w-1/3 animate-pulse rounded-full bg-brand" /></div>
       </div>
     );
   }
@@ -119,11 +119,11 @@ const ExamReport = ({ sessionId, onContinue }: { sessionId: string; onContinue: 
       {/* Header */}
       <header className="mb-8 flex flex-wrap items-end justify-between gap-6">
         <div>
-          <p className="sx-eyebrow text-volt">{report.section === 'scheduled' ? report.examTitle ?? 'Scheduled exam' : report.section ? report.section.replace(/_/g, ' ') : 'Assessment'} · report</p>
-          <h1 className="mt-3 text-[clamp(2.4rem,5vw,4rem)] font-semibold leading-[.95] tracking-[-0.045em] text-ivory">
+          <p className="sx-eyebrow text-brand">{report.section === 'scheduled' ? report.examTitle ?? 'Scheduled exam' : report.section ? report.section.replace(/_/g, ' ') : 'Assessment'} · report</p>
+          <h1 className="mt-3 text-[clamp(2.4rem,5vw,4rem)] font-semibold leading-[.95] tracking-[-0.045em] text-ink">
             How it <em>went.</em>
           </h1>
-          <p className="mt-3 max-w-xl text-white/55">Score, topic coverage, every answer and the proctoring log — the same view a recruiter sees.</p>
+          <p className="mt-3 max-w-xl text-ink/65">Score, topic coverage, every answer and the proctoring log — the same view a recruiter sees.</p>
         </div>
         <button onClick={() => window.print()} className="report-no-print lx-btn-glass inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-sm">
           <Download className="h-4 w-4" />Export PDF
@@ -132,18 +132,18 @@ const ExamReport = ({ sessionId, onContinue }: { sessionId: string; onContinue: 
 
       <div className="space-y-5">
         {/* Summary */}
-        <section className="report-break grid gap-6 rounded-[1.4rem] border border-white/10 bg-ink-900/70 p-6 sm:p-8 md:grid-cols-[auto_1fr] md:items-center">
+        <section className="report-break grid gap-6 rounded-2xl border border-ink/[.12] bg-white p-6 sm:p-8 md:grid-cols-[auto_1fr] md:items-center">
           <ScoreRing pct={report.percentage} />
-          <div className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-white/10 bg-white/10 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-ink/[.12] bg-ink/[.06] sm:grid-cols-4">
             {[
               ['Score', `${report.score}`, `/${report.maxScore}`],
               ['Answered', `${report.answeredCount}`, `/${report.questionCount}`],
               ['Time used', timeUsed, ''],
               ['Integrity events', String(report.violations.length), ''],
             ].map(([label, value, suffix]) => (
-              <div key={label} className="bg-ink-900 p-5">
-                <p className="text-3xl font-semibold tracking-[-0.04em] text-ivory">{value}<span className="text-base text-white/35">{suffix}</span></p>
-                <p className="sx-mono mt-1 text-[10px] uppercase tracking-[.18em] text-white/45">{label}</p>
+              <div key={label} className="bg-paper-50 p-5">
+                <p className="font-display text-[2.2rem] leading-none tabular-nums text-ink">{value}<span className="text-base text-ink/55">{suffix}</span></p>
+                <p className="sx-mono mt-1 text-[10px] uppercase tracking-[.18em] text-ink/60">{label}</p>
               </div>
             ))}
           </div>
@@ -154,39 +154,39 @@ const ExamReport = ({ sessionId, onContinue }: { sessionId: string; onContinue: 
           <Panel eyebrow={report.cv.aiGenerated ? 'Parsed by gpt-oss-120b' : 'Parsed from your CV'} title={profile?.name || report.cv.fileName || 'Your CV'}>
             <div className="grid gap-6 lg:grid-cols-[1fr_1.2fr]">
               <div className="space-y-4">
-                {profile?.headline && <p className="text-lg text-white/80">{profile.headline}</p>}
+                {profile?.headline && <p className="text-lg text-ink/85">{profile.headline}</p>}
                 <dl className="grid grid-cols-2 gap-3 text-sm">
                   {typeof profile?.yearsExperience === 'number' && (
-                    <div className="rounded-xl border border-white/10 p-3"><dt className="sx-mono text-[10px] uppercase tracking-[.18em] text-white/40">Experience</dt><dd className="mt-1 text-ivory">{profile.yearsExperience} yrs</dd></div>
+                    <div className="rounded-xl border border-ink/[.12] p-3"><dt className="sx-mono text-[10px] uppercase tracking-[.18em] text-ink/55">Experience</dt><dd className="mt-1 text-ink">{profile.yearsExperience} yrs</dd></div>
                   )}
                   {profile?.education && (
-                    <div className="col-span-2 rounded-xl border border-white/10 p-3 sm:col-span-1"><dt className="sx-mono text-[10px] uppercase tracking-[.18em] text-white/40">Education</dt><dd className="mt-1 text-ivory">{profile.education}</dd></div>
+                    <div className="col-span-2 rounded-xl border border-ink/[.12] p-3 sm:col-span-1"><dt className="sx-mono text-[10px] uppercase tracking-[.18em] text-ink/55">Education</dt><dd className="mt-1 text-ink">{profile.education}</dd></div>
                   )}
                   {report.cv.fileName && (
-                    <div className="col-span-2 flex items-center gap-2 rounded-xl border border-white/10 p-3 text-white/60"><FileText className="h-4 w-4 text-volt" />{report.cv.fileName}</div>
+                    <div className="col-span-2 flex items-center gap-2 rounded-xl border border-ink/[.12] p-3 text-ink/70"><FileText className="h-4 w-4 text-brand" />{report.cv.fileName}</div>
                   )}
                 </dl>
                 {skills.length > 0 && (
                   <div className="flex flex-wrap gap-2">
-                    {skills.slice(0, 24).map((skill) => <span key={skill} className="rounded-full border border-volt/30 bg-volt/[.07] px-3 py-1 text-xs text-volt">{skill}</span>)}
+                    {skills.slice(0, 24).map((skill) => <span key={skill} className="rounded-full border border-brand/30 bg-brand/[.07] px-3 py-1 text-xs text-brand">{skill}</span>)}
                   </div>
                 )}
               </div>
               <div className="space-y-3">
                 {(profile?.projects ?? []).slice(0, 4).map((project, i) => (
-                  <div key={`${project.name}-${i}`} className="rounded-xl border border-white/10 bg-white/[.02] p-4">
-                    <p className="font-medium text-ivory">{project.name}</p>
-                    {project.summary && <p className="mt-1 text-sm text-white/55">{project.summary}</p>}
-                    {project.tech?.length ? <p className="sx-mono mt-2 text-[11px] text-white/40">{project.tech.join(' · ')}</p> : null}
+                  <div key={`${project.name}-${i}`} className="rounded-xl border border-ink/[.12] bg-white p-4">
+                    <p className="font-medium text-ink">{project.name}</p>
+                    {project.summary && <p className="mt-1 text-sm text-ink/65">{project.summary}</p>}
+                    {project.tech?.length ? <p className="sx-mono mt-2 text-[11px] text-ink/55">{project.tech.join(' · ')}</p> : null}
                   </div>
                 ))}
                 {(profile?.experience ?? []).slice(0, 3).map((job, i) => (
-                  <div key={`${job.company}-${i}`} className="rounded-xl border border-white/10 p-4">
-                    <p className="text-ivory">{job.role}{job.company ? <span className="text-white/45"> · {job.company}</span> : null}</p>
-                    {job.summary && <p className="mt-1 text-sm text-white/55">{job.summary}</p>}
+                  <div key={`${job.company}-${i}`} className="rounded-xl border border-ink/[.12] p-4">
+                    <p className="text-ink">{job.role}{job.company ? <span className="text-ink/60"> · {job.company}</span> : null}</p>
+                    {job.summary && <p className="mt-1 text-sm text-ink/65">{job.summary}</p>}
                   </div>
                 ))}
-                {!profile && <p className="text-sm text-white/50">Questions were built from keywords found in the CV.</p>}
+                {!profile && <p className="text-sm text-ink/65">Questions were built from keywords found in the CV.</p>}
               </div>
             </div>
           </Panel>
@@ -201,10 +201,10 @@ const ExamReport = ({ sessionId, onContinue }: { sessionId: string; onContinue: 
                 return (
                   <div key={`${item.topic}-${item.subtopic}`}>
                     <div className="mb-2 flex flex-wrap justify-between gap-2 text-sm">
-                      <span className="text-white/80">{item.topic} <span className="text-white/35">/ {item.subtopic}</span></span>
-                      <span className="sx-mono text-xs text-white/45">{pct}% · {item.correct}/{item.total} correct · {item.answered} answered</span>
+                      <span className="text-ink/85">{item.topic} <span className="text-ink/55">/ {item.subtopic}</span></span>
+                      <span className="sx-mono text-xs text-ink/60">{pct}% · {item.correct}/{item.total} correct · {item.answered} answered</span>
                     </div>
-                    <div className="h-1.5 overflow-hidden rounded-full bg-white/[.06]"><div className={`h-full rounded-full ${barTone(pct)}`} style={{ width: `${pct}%` }} /></div>
+                    <div className="h-1.5 overflow-hidden rounded-full bg-paper-100"><div className={`h-full rounded-full ${barTone(pct)}`} style={{ width: `${pct}%` }} /></div>
                   </div>
                 );
               })}
@@ -213,7 +213,7 @@ const ExamReport = ({ sessionId, onContinue }: { sessionId: string; onContinue: 
         )}
 
         {report.answersHidden && (
-          <section className="rounded-[1.4rem] border border-white/10 bg-ink-900/70 p-6 text-white/60">
+          <section className="rounded-2xl border border-ink/[.12] bg-white p-6 text-ink/70">
             The question-by-question breakdown and answer key open when the exam window closes for everyone. Your score above is final for multiple-choice questions; written answers have been marked by the AI.
           </section>
         )}
@@ -223,7 +223,7 @@ const ExamReport = ({ sessionId, onContinue }: { sessionId: string; onContinue: 
           <div className="report-no-print mb-5 flex flex-wrap gap-2" role="tablist" aria-label="Filter questions">
             {(['all', 'correct', 'review', 'unanswered'] as Filter[]).map((key) => (
               <button key={key} role="tab" aria-selected={filter === key} onClick={() => setFilter(key)}
-                className={`rounded-full border px-4 py-1.5 text-sm transition ${filter === key ? 'border-volt bg-volt text-ink-950' : 'border-white/15 text-white/65 hover:border-white/35 hover:text-ivory'}`}>
+                className={`rounded-full border px-4 py-1.5 text-sm transition ${filter === key ? 'border-brand bg-brand text-white' : 'border-ink/[.16] text-ink/75 hover:border-ink/35 hover:text-ink'}`}>
                 {key === 'all' ? 'All' : RESULT_LABEL[key]} <span className="opacity-60">{counts[key]}</span>
               </button>
             ))}
@@ -232,49 +232,49 @@ const ExamReport = ({ sessionId, onContinue }: { sessionId: string; onContinue: 
             {filteredQuestions.map((q) => {
               const n = report.questions.indexOf(q) + 1;
               return (
-                <li key={q.id} className="report-break rounded-2xl border border-white/10 bg-white/[.02] p-5">
+                <li key={q.id} className="report-break rounded-2xl border border-ink/[.12] bg-white p-5">
                   <div className="flex items-start gap-4">
-                    <span className="sx-mono pt-0.5 text-xs text-white/35">{String(n).padStart(2, '0')}</span>
+                    <span className="sx-mono pt-0.5 text-xs text-ink/55">{String(n).padStart(2, '0')}</span>
                     <div className="min-w-0 flex-1">
-                      <p className="text-[15px] leading-relaxed text-ivory">{q.prompt}</p>
-                      <p className="sx-mono mt-1.5 text-[11px] text-white/40">{q.topic} · {q.subtopic} · {q.score}/{q.maxScore} pts</p>
+                      <p className="text-[15px] leading-relaxed text-ink">{q.prompt}</p>
+                      <p className="sx-mono mt-1.5 text-[11px] text-ink/55">{q.topic} · {q.subtopic} · {q.score}/{q.maxScore} pts</p>
 
                       {(() => {
                         const parts = splitCode(q.answer);
                         return parts.code ? (
-                          <pre className="sx-mono mt-4 max-h-80 overflow-auto rounded-xl border border-white/10 bg-ink-950/80 p-4 text-[12px] leading-5 text-white/80">
-                            <span className="mb-2 block text-[10px] uppercase tracking-[.18em] text-volt">{parts.lang || 'Code'}</span>{parts.code}
+                          <pre className="sx-mono mt-4 max-h-80 overflow-auto rounded-xl border border-ink/[.12] bg-white p-4 text-[12px] leading-5 text-ink/85">
+                            <span className="mb-2 block text-[10px] uppercase tracking-[.18em] text-brand">{parts.lang || 'Code'}</span>{parts.code}
                           </pre>
                         ) : null;
                       })()}
                       {q.transcript ? (
-                        <div className="mt-4 rounded-xl border border-white/10 bg-ink-950/60 p-4">
-                          <p className="sx-mono mb-2 flex items-center gap-2 text-[10px] uppercase tracking-[.18em] text-white/45"><Mic className="h-3 w-3 text-volt" />Transcript</p>
-                          <p className="text-sm leading-relaxed text-white/75">“{q.transcript}”</p>
+                        <div className="mt-4 rounded-xl border border-ink/[.12] bg-white p-4">
+                          <p className="sx-mono mb-2 flex items-center gap-2 text-[10px] uppercase tracking-[.18em] text-ink/60"><Mic className="h-3 w-3 text-brand" />Transcript</p>
+                          <p className="text-sm leading-relaxed text-ink/80">“{q.transcript}”</p>
                         </div>
                       ) : splitCode(q.answer).text ? (
-                        <p className="mt-3 text-sm text-white/70"><span className="text-white/40">Your answer — </span>{splitCode(q.answer).text}</p>
+                        <p className="mt-3 text-sm text-ink/75"><span className="text-ink/55">Your answer — </span>{splitCode(q.answer).text}</p>
                       ) : splitCode(q.answer).code ? null : q.answer ? (
-                        <p className="mt-3 text-sm text-white/70"><span className="text-white/40">Your answer — </span>{q.answer}</p>
+                        <p className="mt-3 text-sm text-ink/75"><span className="text-ink/55">Your answer — </span>{q.answer}</p>
                       ) : (
-                        <p className="mt-3 text-sm text-white/40">Not answered</p>
+                        <p className="mt-3 text-sm text-ink/55">Not answered</p>
                       )}
 
                       {(typeof q.aiScore === 'number' || q.aiFeedback) && (
-                        <div className="mt-3 flex gap-3 rounded-xl border border-volt/25 bg-volt/[.05] p-4">
-                          <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-volt" />
+                        <div className="mt-3 flex gap-3 rounded-xl border border-brand/25 bg-brand/[.05] p-4">
+                          <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
                           <div className="text-sm">
-                            {typeof q.aiScore === 'number' && <p className="text-ivory">AI grade <span className="font-semibold text-volt">{q.aiScore}/10</span></p>}
-                            {q.aiFeedback && <p className="mt-1 leading-relaxed text-white/65">{q.aiFeedback}</p>}
+                            {typeof q.aiScore === 'number' && <p className="text-ink">AI grade <span className="font-semibold text-brand">{q.aiScore}/10</span></p>}
+                            {q.aiFeedback && <p className="mt-1 leading-relaxed text-ink/75">{q.aiFeedback}</p>}
                           </div>
                         </div>
                       )}
 
                       {q.correctAnswer && q.result !== 'correct' && !q.transcript && (
-                        <p className="mt-2 text-sm text-volt/90"><span className="text-white/40">Expected — </span>{q.correctAnswer}</p>
+                        <p className="mt-2 text-sm text-brand/90"><span className="text-ink/55">Expected — </span>{q.correctAnswer}</p>
                       )}
                       {typeof q.reviewedScore === 'number' && (
-                        <p className="mt-2 text-sm text-ivory">Reviewed by an examiner: <span className="font-semibold text-volt">{q.reviewedScore}/{q.maxScore}</span> <span className="text-white/45">(automatic mark {q.autoScore ?? 0}/{q.maxScore})</span>{q.reviewNote ? <span className="block text-white/60">{q.reviewNote}</span> : null}</p>
+                        <p className="mt-2 text-sm text-ink">Reviewed by an examiner: <span className="font-semibold text-brand">{q.reviewedScore}/{q.maxScore}</span> <span className="text-ink/60">(automatic mark {q.autoScore ?? 0}/{q.maxScore})</span>{q.reviewNote ? <span className="block text-ink/70">{q.reviewNote}</span> : null}</p>
                       )}
                       {reviewable(q) && (
                         <ReviewRequestControl sessionId={sessionId} questionId={q.id} existing={requests.find((r) => r.questionId === q.id)} onRequested={(r) => setRequests((list) => [r, ...list])} />
@@ -289,13 +289,13 @@ const ExamReport = ({ sessionId, onContinue }: { sessionId: string; onContinue: 
                 </li>
               );
             })}
-            {filteredQuestions.length === 0 && <li className="rounded-2xl border border-dashed border-white/10 p-6 text-center text-sm text-white/45">Nothing here.</li>}
+            {filteredQuestions.length === 0 && <li className="rounded-2xl border border-dashed border-ink/[.12] p-6 text-center text-sm text-ink/60">Nothing here.</li>}
           </ol>
         </Panel>}
 
         {report.violations.length > 0 && (
           <Panel eyebrow="Integrity" title="Proctoring activity">
-            <p className="mb-2 text-[.8rem] text-white/50">If a flag has an innocent reason, explain it here. The recruiter reads your explanation before deciding.</p>
+            <p className="mb-2 text-[.8rem] text-ink/65">If a flag has an innocent reason, explain it here. The recruiter reads your explanation before deciding.</p>
             <FlagList flags={report.violations} sessionId={sessionId} mode="candidate" />
           </Panel>
         )}

@@ -123,26 +123,26 @@ const ExamFaceGate = ({ sessionId, onUnlocked, onManualReview, onCancel }: ExamF
     <div className="hirex-app-shell min-h-screen flex items-center justify-center p-4">
       <Card className="w-full max-w-2xl hirex-card">
         <CardHeader>
-          <CardTitle className="text-2xl text-white flex items-center gap-2">
-            <Eye className="w-6 h-6 text-champagne" /> Identity Verification
+          <CardTitle className="text-2xl text-ink flex items-center gap-2">
+            <Eye className="w-6 h-6 text-brand" /> Identity Verification
           </CardTitle>
-          <CardDescription className="text-white/75">
+          <CardDescription className="text-ink/80">
             Confirm it's really you before the exam unlocks.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
-          <video ref={videoRef} autoPlay muted playsInline className="w-full h-64 bg-slate-700 rounded-lg object-cover" />
+          <video ref={videoRef} autoPlay muted playsInline className="w-full h-64 bg-slate-300 rounded-lg object-cover" />
 
           {message && (
-            <div className="bg-blue-900/20 border border-blue-500/50 rounded-lg p-3">
-              <p className="text-champagne text-sm">{message}</p>
+            <div className="bg-blue-100/20 border border-blue-500/50 rounded-lg p-3">
+              <p className="text-brand text-sm">{message}</p>
             </div>
           )}
 
           {status === 'failed' && attemptsRemaining !== null && (
-            <div className="bg-amber-900/20 border border-amber-500/50 rounded-lg p-3 flex items-center gap-2">
-              <ShieldAlert className="w-4 h-4 text-amber-400 shrink-0" />
-              <p className="text-amber-300 text-sm">{attemptsRemaining} attempt(s) remaining.</p>
+            <div className="bg-amber-100/20 border border-amber-500/50 rounded-lg p-3 flex items-center gap-2">
+              <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0" />
+              <p className="text-amber-700 text-sm">{attemptsRemaining} attempt(s) remaining.</p>
             </div>
           )}
 
@@ -162,7 +162,7 @@ const ExamFaceGate = ({ sessionId, onUnlocked, onManualReview, onCancel }: ExamF
                     : 'Start Verification'}
           </Button>
 
-          <Button onClick={onCancel} variant="outline" className="w-full bg-transparent border-white/15 text-white/75 hover:bg-white/[.06]">
+          <Button onClick={onCancel} variant="outline" className="w-full bg-transparent border-ink/[.16] text-ink/80 hover:bg-ink/[.04]">
             Cancel
           </Button>
         </CardContent>

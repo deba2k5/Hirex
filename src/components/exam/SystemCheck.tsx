@@ -55,22 +55,22 @@ async function measureNetwork(): Promise<Result> {
 
 const Row = ({ icon, title, result, action, children }: { icon: ReactNode; title: string; result: Result; action?: ReactNode; children?: ReactNode }) => {
   const badge = {
-    idle: <span className="text-[.72rem] text-white/40">Not checked</span>,
-    running: <Loader className="h-4 w-4 animate-spin text-white/60" aria-label="Checking" />,
-    pass: <CheckCircle2 className="h-5 w-5 text-volt" aria-label="Passed" />,
+    idle: <span className="text-[.72rem] text-ink/55">Not checked</span>,
+    running: <Loader className="h-4 w-4 animate-spin text-ink/70" aria-label="Checking" />,
+    pass: <CheckCircle2 className="h-5 w-5 text-brand" aria-label="Passed" />,
     warn: <AlertTriangle className="h-5 w-5 text-signal-amber" aria-label="Warning" />,
     fail: <XCircle className="h-5 w-5 text-signal-red" aria-label="Failed" />,
   }[result.state];
   return (
-    <li className="rounded-2xl border border-white/10 bg-ink-900/70 p-4 sm:p-5">
+    <li className="rounded-2xl border border-ink/[.12] bg-white p-4 sm:p-5">
       <div className="flex items-start gap-3">
-        <span className="mt-0.5 text-white/60">{icon}</span>
+        <span className="mt-0.5 text-ink/70">{icon}</span>
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-3">
-            <p className="font-medium text-ivory">{title}</p>
+            <p className="font-medium text-ink">{title}</p>
             {badge}
           </div>
-          {result.detail && <p className="mt-1 text-[.84rem] text-white/60" role={result.state === 'fail' ? 'alert' : undefined}>{result.detail}</p>}
+          {result.detail && <p className="mt-1 text-[.84rem] text-ink/70" role={result.state === 'fail' ? 'alert' : undefined}>{result.detail}</p>}
           {children}
           {action && <div className="mt-3">{action}</div>}
         </div>
@@ -197,9 +197,9 @@ export default function SystemCheck({ onBack }: { onBack: () => void }) {
   return (
     <div className="hirex-app-shell min-h-screen px-4 pb-20 pt-6 sm:px-8">
       <div className="mx-auto max-w-2xl">
-        <button onClick={() => { stopAll(); onBack(); }} className="inline-flex items-center gap-2 text-[.85rem] text-white/60 hover:text-ivory"><ArrowLeft className="h-4 w-4" />Back</button>
-        <h1 className="mt-6 text-[clamp(1.8rem,4vw,2.6rem)] font-semibold tracking-[-0.04em] text-ivory">System check</h1>
-        <p className="mt-2 text-[.92rem] text-white/60">Run this on the computer and network you will use on exam day. Nothing is recorded or sent to recruiters.</p>
+        <button onClick={() => { stopAll(); onBack(); }} className="inline-flex items-center gap-2 text-[.85rem] text-ink/70 hover:text-ink"><ArrowLeft className="h-4 w-4" />Back</button>
+        <h1 className="mt-6 text-[clamp(1.8rem,4vw,2.6rem)] font-semibold tracking-[-0.04em] text-ink">System check</h1>
+        <p className="mt-2 text-[.92rem] text-ink/70">Run this on the computer and network you will use on exam day. Nothing is recorded or sent to recruiters.</p>
 
         <div className="mt-5 flex flex-wrap gap-2">
           <button onClick={() => void runAll()} disabled={busy} className="lx-btn-gold inline-flex h-11 items-center gap-2 rounded-full px-6 text-[.88rem] disabled:opacity-40">Check camera, mic and internet</button>
@@ -207,7 +207,7 @@ export default function SystemCheck({ onBack }: { onBack: () => void }) {
         </div>
 
         {overall && (
-          <p role="status" className={`mt-5 rounded-xl border p-3 text-[.9rem] ${overall === 'pass' ? 'border-volt/30 bg-volt/[.06] text-volt' : overall === 'warn' ? 'border-signal-amber/30 bg-signal-amber/[.06] text-signal-amber' : 'border-signal-red/30 bg-signal-red/10 text-red-200'}`}>
+          <p role="status" className={`mt-5 rounded-xl border p-3 text-[.9rem] ${overall === 'pass' ? 'border-brand/30 bg-brand/[.06] text-brand' : overall === 'warn' ? 'border-signal-amber/30 bg-signal-amber/[.06] text-signal-amber' : 'border-signal-red/30 bg-signal-red/10 text-red-800'}`}>
             {overall === 'pass' ? 'You are ready for exam day.' : overall === 'warn' ? 'You can take the exam, but fix the warnings below for a smoother run.' : 'Fix the failed checks below before exam day.'}
           </p>
         )}
@@ -219,8 +219,8 @@ export default function SystemCheck({ onBack }: { onBack: () => void }) {
           </Row>
           <Row icon={<Mic className="h-5 w-5" />} title="Microphone" result={mic} action={<button onClick={() => void checkMic()} disabled={busy} className={btn}>Test microphone</button>}>
             {mic.state === 'running' && (
-              <div className="mt-3 h-2 w-full max-w-sm overflow-hidden rounded-full bg-white/10" role="meter" aria-label="Microphone level" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(level * 100)}>
-                <div className="h-full bg-volt transition-[width] duration-75" style={{ width: `${level * 100}%` }} />
+              <div className="mt-3 h-2 w-full max-w-sm overflow-hidden rounded-full bg-ink/[.06]" role="meter" aria-label="Microphone level" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(level * 100)}>
+                <div className="h-full bg-brand transition-[width] duration-75" style={{ width: `${level * 100}%` }} />
               </div>
             )}
           </Row>

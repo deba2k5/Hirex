@@ -1,7 +1,8 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { useReducedMotion } from 'framer-motion';
 import {
-  AVA_EYE_CYBER, AVA_FACE_CENTER, AVA_H, AVA_JAW, AVA_LIP_LOWER_INNER, AVA_LIP_UPPER_INNER, AVA_MOUTH_L, AVA_MOUTH_R, AVA_W,
+  AVA_EYE_L_LOWER, AVA_EYE_L_UPPER, AVA_EYE_R_LOWER, AVA_EYE_R_UPPER, AVA_H, AVA_JAW,
+  AVA_LIP_LOWER_INNER, AVA_LIP_UPPER_INNER, AVA_MOUTH_L, AVA_MOUTH_R, AVA_W,
 } from '../avaFace';
 
 /** Shared, mutable voice state the avatar reads every frame (no React re-renders). */
@@ -13,9 +14,19 @@ export interface VoiceEnergy {
   level: number;
 }
 
-const JAW_PX = 13; // how far the lower face drops at full mouth opening, in image pixels
+const SRC = '/interview/ava.webp';
+/** How far the lower face drops at full mouth opening, in image pixels (scaled to the width of her mouth). */
+const JAW_PX = (AVA_MOUTH_R[0] - AVA_MOUTH_L[0]) * 0.09;
 const pts = (list: [number, number][]) => list.map(([x, y]) => `${x},${y}`).join(' ');
 const JAW_POLY = pts([AVA_MOUTH_L, ...AVA_LIP_LOWER_INNER, AVA_MOUTH_R, ...AVA_JAW]);
+/** Eye openings: along the upper lid, then back along the lower lid. */
+const eyePoly = (upper: [number, number][], lower: [number, number][]) => pts([...upper, ...[...lower].reverse()]);
+const EYE_L_POLY = eyePoly(AVA_EYE_L_UPPER, AVA_EYE_L_LOWER);
+const EYE_R_POLY = eyePoly(AVA_EYE_R_UPPER, AVA_EYE_R_LOWER);
+const opening = (upper: [number, number][], lower: [number, number][]) => Math.max(...upper.map(([, y], i) => (lower[i]?.[1] ?? y) - y));
+/** How far the skin above each eye slides down to close it: the taller opening plus a little overlap. */
+const LID_PX = Math.max(opening(AVA_EYE_L_UPPER, AVA_EYE_L_LOWER), opening(AVA_EYE_R_UPPER, AVA_EYE_R_LOWER)) * 1.1;
+const BLINK_MS = 210;
 
 /** Pseudo-random but smooth syllable rhythm. */
 const syllable = (t: number) => {
@@ -35,6 +46,13 @@ function mouthPath(open: number) {
   return `M${up} L${low} Z`;
 }
 
+/** Lid position for a blink that started `ms` ago: a quick close, a slower open. */
+const blinkAt = (ms: number) => {
+  const p = ms / BLINK_MS;
+  if (p <= 0 || p >= 1) return 0;
+  return p < 0.35 ? p / 0.35 : 1 - (p - 0.35) / 0.65;
+};
+
 interface Props {
   energy: React.MutableRefObject<VoiceEnergy>;
   mode: 'speaking' | 'listening' | 'thinking' | 'idle';
@@ -42,24 +60,22 @@ interface Props {
 }
 
 /**
- * The interviewer: the portrait with its jaw and mouth driven by the speech rhythm, the cybernetic eye glowing
- * while she talks, and a slow idle sway. Face geometry comes from MediaPipe landmarks of the portrait.
+ * The interviewer: her portrait with the jaw and mouth driven by the speech rhythm, a natural blink every few
+ * seconds. The whole photo stays in frame and still, so only her face moves. Face geometry comes from MediaPipe
+ * landmarks of the photo (see avaFace.ts).
  */
-export default function AvaAvatar({ energy, mode, className = '' }: Props) {
+export default function AvaAvatar({ energy, className = '' }: Props) {
   const reduce = useReducedMotion();
-  const headRef = useRef<SVGGElement>(null);
+  const uid = useId().replace(/:/g, '');
   const jawRef = useRef<SVGGElement>(null);
   const mouthRef = useRef<SVGPathElement>(null);
-  const eyeRef = useRef<SVGCircleElement>(null);
-  const eyeCoreRef = useRef<SVGCircleElement>(null);
-  const modeRef = useRef(mode);
-  modeRef.current = mode;
+  const lidRefs = useRef<(SVGImageElement | null)[]>([]);
 
   useEffect(() => {
     let raf = 0;
     let open = 0;
-    let glow = 0.4;
-    const [fx, fy] = AVA_FACE_CENTER;
+    let nextBlink = performance.now() + 1800 + Math.random() * 2500;
+    let blinkStart = -1;
     const loop = (now: number) => {
       const t = now / 1000;
       const e = energy.current;
@@ -68,21 +84,28 @@ export default function AvaAvatar({ energy, mode, className = '' }: Props) {
       open += (target - open) * (target > open ? 0.45 : 0.3);
       if (open < 0.004) open = 0;
 
-      const m = modeRef.current;
-      const glowTarget = m === 'speaking' ? 0.75 + 0.25 * syllable(t * 0.7) : m === 'thinking' ? 0.45 + 0.35 * Math.abs(Math.sin(t * 3)) : m === 'listening' ? 0.5 + e.level * 0.5 : 0.35;
-      glow += (glowTarget - glow) * 0.12;
+      let lid = 0;
+      if (!reduce) {
+        if (blinkStart < 0 && now >= nextBlink) blinkStart = now;
+        if (blinkStart >= 0) {
+          lid = blinkAt(now - blinkStart);
+          if (now - blinkStart >= BLINK_MS) {
+            blinkStart = -1;
+            // now and then a double blink, otherwise every 2–6 seconds
+            nextBlink = now + (Math.random() < 0.15 ? 160 : 2000 + Math.random() * 4000);
+          }
+        }
+      }
 
       if (jawRef.current) jawRef.current.setAttribute('transform', `translate(0 ${(open * JAW_PX).toFixed(2)})`);
       if (mouthRef.current) {
         mouthRef.current.setAttribute('d', mouthPath(open));
         mouthRef.current.setAttribute('opacity', open > 0.02 ? '0.94' : '0');
       }
-      if (eyeRef.current) eyeRef.current.setAttribute('opacity', (glow * 0.85).toFixed(3));
-      if (eyeCoreRef.current) eyeCoreRef.current.setAttribute('opacity', (0.35 + glow * 0.65).toFixed(3));
-      if (headRef.current && !reduce) {
-        const sway = Math.sin(t * 0.55) * 0.35 + (m === 'listening' ? Math.sin(t * 1.4) * 0.25 : 0);
-        const bob = Math.sin(t * 0.9) * 1.6 + open * 1.4;
-        headRef.current.setAttribute('transform', `translate(0 ${bob.toFixed(2)}) rotate(${sway.toFixed(3)} ${fx} ${fy})`);
+      for (const el of lidRefs.current) {
+        if (!el) continue;
+        el.setAttribute('visibility', lid > 0.02 ? 'visible' : 'hidden');
+        el.setAttribute('transform', `translate(0 ${(lid * LID_PX).toFixed(2)})`);
       }
       raf = requestAnimationFrame(loop);
     };
@@ -90,36 +113,39 @@ export default function AvaAvatar({ energy, mode, className = '' }: Props) {
     return () => cancelAnimationFrame(raf);
   }, [energy, reduce]);
 
-  const [ex, ey] = AVA_EYE_CYBER;
   return (
-    <svg viewBox={`0 170 ${AVA_W} 940`} preserveAspectRatio="xMidYMid slice" className={className} role="img" aria-label="Ava, your interviewer">
+    <svg viewBox={`0 0 ${AVA_W} ${AVA_H}`} preserveAspectRatio="xMidYMid meet" className={className} role="img" aria-label="Ava, your AI interviewer">
       <defs>
-        <filter id="ava-soft" x="-10%" y="-10%" width="120%" height="120%">
-          <feGaussianBlur stdDeviation="2.4" />
+        <filter id={`${uid}-soft`} x="-10%" y="-10%" width="120%" height="120%">
+          <feGaussianBlur stdDeviation="2" />
         </filter>
-        <mask id="ava-jaw" maskUnits="userSpaceOnUse" x="0" y="0" width={AVA_W} height={AVA_H}>
-          <polygon points={JAW_POLY} fill="#fff" filter="url(#ava-soft)" />
+        <mask id={`${uid}-jaw`} maskUnits="userSpaceOnUse" x="0" y="0" width={AVA_W} height={AVA_H}>
+          <polygon points={JAW_POLY} fill="#fff" filter={`url(#${uid}-soft)`} />
         </mask>
-        <radialGradient id="ava-eye" cx="50%" cy="50%" r="50%">
-          <stop offset="0" stopColor="#bfe6ff" stopOpacity="1" />
-          <stop offset=".35" stopColor="#3fa9ff" stopOpacity=".8" />
-          <stop offset="1" stopColor="#1e6dff" stopOpacity="0" />
-        </radialGradient>
-        <linearGradient id="ava-fade" x1="0" x2="0" y1="0" y2="1">
-          <stop offset=".62" stopColor="#070708" stopOpacity="0" />
-          <stop offset="1" stopColor="#070708" stopOpacity=".92" />
-        </linearGradient>
+        <filter id={`${uid}-lid`} x="-20%" y="-40%" width="140%" height="180%">
+          <feGaussianBlur stdDeviation=".9" />
+        </filter>
+        <mask id={`${uid}-eye-l`} maskUnits="userSpaceOnUse" x="0" y="0" width={AVA_W} height={AVA_H}>
+          <polygon points={EYE_L_POLY} fill="#fff" filter={`url(#${uid}-lid)`} />
+        </mask>
+        <mask id={`${uid}-eye-r`} maskUnits="userSpaceOnUse" x="0" y="0" width={AVA_W} height={AVA_H}>
+          <polygon points={EYE_R_POLY} fill="#fff" filter={`url(#${uid}-lid)`} />
+        </mask>
       </defs>
-      <g ref={headRef}>
-        <image href="/interview/ava.webp" width={AVA_W} height={AVA_H} />
+      <g>
+        <image href={SRC} width={AVA_W} height={AVA_H} />
         <path ref={mouthRef} d={mouthPath(0)} fill="#1a0c0e" opacity="0" />
-        <g ref={jawRef} mask="url(#ava-jaw)">
-          <image href="/interview/ava.webp" width={AVA_W} height={AVA_H} />
+        <g ref={jawRef} mask={`url(#${uid}-jaw)`}>
+          <image href={SRC} width={AVA_W} height={AVA_H} />
         </g>
-        <circle ref={eyeRef} cx={ex} cy={ey} r="58" fill="url(#ava-eye)" style={{ mixBlendMode: 'screen' }} opacity=".3" />
-        <circle ref={eyeCoreRef} cx={ex} cy={ey} r="9" fill="#e6f5ff" style={{ mixBlendMode: 'screen' }} opacity=".5" />
+        {/* blinks: the skin above each eye slides down over the opening */}
+        <g mask={`url(#${uid}-eye-l)`}>
+          <image ref={(el) => { lidRefs.current[0] = el; }} href={SRC} width={AVA_W} height={AVA_H} visibility="hidden" />
+        </g>
+        <g mask={`url(#${uid}-eye-r)`}>
+          <image ref={(el) => { lidRefs.current[1] = el; }} href={SRC} width={AVA_W} height={AVA_H} visibility="hidden" />
+        </g>
       </g>
-      <rect x="0" y="170" width={AVA_W} height="940" fill="url(#ava-fade)" />
     </svg>
   );
 }
