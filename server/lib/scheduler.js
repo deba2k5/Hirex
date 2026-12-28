@@ -10,6 +10,7 @@ import { groqEnabled, groqJson } from './groq.js';
 import { similarity } from './scoring.js';
 import { log } from './logger.js';
 import { examSessions } from './metrics.js';
+import { drainWebhooks, emitEvent } from './webhooks.js';
 
 export const EXAM_TYPES = {
   aptitude: 'Aptitude',
@@ -310,6 +311,12 @@ export async function finalizeScheduledSession(db, session, status = 'submitted'
       { $set: { status: finalStatus, endedAt, currentRound: null, scheduledScore: score, scheduledPct: pct, scheduledMax: maxScore, overallPct: pct, finalizing: false } },
     );
     examSessions.inc({ section: 'scheduled', event: finalStatus });
+    const exam = s.scheduledExamId ? await db.collection('scheduledExams').findOne({ _id: s.scheduledExamId }, { projection: { orgId: 1, title: 1 } }) : null;
+    if (exam?.orgId) {
+      const data = { examId: String(exam._id), examTitle: exam.title, candidateId: String(s.userId), sessionId: String(s._id), status: finalStatus, score, maxScore, pct, endedAt };
+      await emitEvent(db, exam.orgId, 'exam.completed', data, `exam.completed:${s._id}`);
+      await emitEvent(db, exam.orgId, 'candidate.status_changed', { ...data, status: finalStatus }, `candidate.status_changed:${s._id}:${finalStatus}`);
+    }
     return { score, maxScore, pct };
   } catch (err) {
     await db.collection('examSessions').updateOne({ _id: s._id }, { $set: { finalizing: false } });
@@ -379,6 +386,8 @@ export async function runDueJobs({ budgetMs = 20_000, lookaheadMin = 0 } = {}) {
   const drained = await drainOutbox(db, { budgetMs: Math.max(3_000, budgetMs - (Date.now() - started) - 6_000) });
   summary.sent = drained.sent;
   summary.failed = drained.failed;
+  // webhook retries that are due
+  if (Date.now() - started < budgetMs) summary.webhooks = await drainWebhooks(db, { budgetMs: 8_000 }).catch(() => 0);
 
   // 4. close attempts whose exam window is over (the candidate closed the tab, lost power ...)
   const overdue = await db.collection('examSessions')

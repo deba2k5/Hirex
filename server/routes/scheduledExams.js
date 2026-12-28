@@ -9,6 +9,7 @@ import { getDb } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
 import { cached } from '../lib/cache.js';
+import { emitEvent } from '../lib/webhooks.js';
 import { extractDocumentText } from '../lib/documentText.js';
 import { normalizeQuestion, parsePaper } from '../lib/paperParser.js';
 import { mailConfig, testEmail } from '../lib/mailer.js';
@@ -695,5 +696,37 @@ candidateExams.post('/:id/start', asyncHandler(async (req, res) => {
   );
   const doc = result?.value !== undefined ? result.value : result;
   examSessions.inc({ section: 'scheduled', event: 'started' });
+  if (exam.orgId) {
+    await emitEvent(db, exam.orgId, 'candidate.status_changed', { examId: String(exam._id), examTitle: exam.title, candidateId: String(me), sessionId: String(doc._id), status: 'started', startedAt: doc.startedAt }, `candidate.status_changed:${doc._id}:started`);
+  }
   res.status(201).json({ sessionId: String(doc._id), resumed: false, status: doc.status });
 }));
+
+// =========================================================================== drafts from integrations
+
+/**
+ * Validates a draft exam exactly as the console does. Returns { value, error, problems } where `problems` are the
+ * reasons it could not be published yet (a draft may still be saved with them).
+ */
+export function checkDraft(input) {
+  const { value, error } = readExamInput({ announce: false, reminder: { enabled: false }, audience: { mode: 'all' }, ...input });
+  if (error) return { error };
+  if (!value.questions?.length) return { error: 'The exam needs at least one question.' };
+  const questions = value.questions.map((q) => ({ qtype: q.type === 'mcq' ? 'mcq' : 'behavioral', correctAnswer: q.answer || null }));
+  return { value, problems: publishProblems(value, questions) };
+}
+
+/** Saves an unpublished draft for an organization. Nothing is published and nobody is emailed. */
+export async function createDraftExam(db, { orgId, createdBy, value, source }) {
+  const _id = new ObjectId();
+  const { ids, totalPoints } = await storeQuestions(db, _id, value.questions);
+  const now = new Date();
+  const exam = {
+    _id, title: value.title, examType: value.examType, startAt: value.startAt, durationMin: value.durationMin, timezone: value.timezone, notes: value.notes,
+    shuffle: value.shuffle, lateEntryMin: value.lateEntryMin, audience: value.audience, reminder: value.reminder, announce: value.announce,
+    questionIds: ids, questionCount: ids.length, totalPoints, source: source ?? null, status: 'draft', scheduleVersion: 1, mail: {}, portalUrl: null,
+    orgId: orgId ? oid(orgId) : null, createdBy: oid(createdBy), createdAt: now, updatedAt: now,
+  };
+  await db.collection('scheduledExams').insertOne(exam);
+  return exam;
+}
