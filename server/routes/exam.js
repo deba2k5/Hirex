@@ -279,6 +279,15 @@ router.post('/sessions', requireAuth, asyncHandler(async (req, res) => {
       { limit: 1 },
     );
     if (used) {
+      // a parallel first start may have just opened the attempt this request missed above: resume it
+      const opened = await db.collection('examSessions').findOne(
+        { userId, companyId: companyObjectId, currentRound: section, status: { $in: ACTIVE_STATUSES } },
+        { sort: { createdAt: -1 } },
+      );
+      if (opened) {
+        examSessions.inc({ section, event: 'resumed' });
+        return res.json({ sessionId: opened._id.toString() });
+      }
       examSessions.inc({ section, event: 'trial_used' });
       return res.status(402).json({ error: 'upgrade_required', detail: 'Your free trial attempt for this section is used. Upgrade to Hirex Pro to retake it as often as you like.' });
     }
