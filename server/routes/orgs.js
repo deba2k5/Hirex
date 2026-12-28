@@ -6,9 +6,9 @@ import { requireAuth, requireRole } from '../middleware/auth.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
 import { createRecruiter, joinOrg, oid, orgActive, orgDto, orgUsage, recruiterScope } from '../lib/orgs.js';
 import { invalidate } from '../lib/cache.js';
+import { normalizeIssuer } from '../lib/oidc.js';
 import { proStatus } from '../lib/razorpay.js';
 import { recordAudit } from '../lib/audit.js';
-import { normalizeIssuer } from '../lib/oidc.js';
 
 export const orgRoutes = express.Router();
 
@@ -74,17 +74,6 @@ rec.delete('/recruiters/:id', asyncHandler(async (req, res) => {
   res.json({ ok: true });
 }));
 
-rec.post('/join-code', activeOnly, asyncHandler(async (req, res) => {
-  if (!req.orgId) return res.status(400).json({ error: 'invalid_input' });
-  const db = await getDb();
-  const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  const code = Array.from({ length: 8 }, () => abc[Math.floor(Math.random() * abc.length)]).join('');
-  await db.collection('organizations').updateOne({ _id: oid(req.orgId) }, { $set: { joinCode: code, updatedAt: new Date() } });
-  invalidate('org', req.orgId);
-  await recordAudit(db, req, { action: 'org.join_code_rotate', target: { type: 'organization', id: req.orgId } });
-  res.json({ joinCode: code });
-}));
-
 // Single sign-on settings. The client secret is write-only: it is never sent back.
 const DOMAIN_RE = /^(?=.{3,253}$)([a-z0-9](-?[a-z0-9])*\.)+[a-z]{2,}$/;
 const ssoView = (sso) => ({
@@ -125,6 +114,17 @@ rec.put('/sso', activeOnly, asyncHandler(async (req, res) => {
   invalidate('org', req.orgId);
   await recordAudit(db, req, { action: 'org.sso_change', target: { type: 'organization', id: req.orgId }, before: ssoView(org?.sso), after: ssoView(sso) });
   res.json({ sso: ssoView(sso) });
+}));
+
+rec.post('/join-code', activeOnly, asyncHandler(async (req, res) => {
+  if (!req.orgId) return res.status(400).json({ error: 'invalid_input' });
+  const db = await getDb();
+  const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const code = Array.from({ length: 8 }, () => abc[Math.floor(Math.random() * abc.length)]).join('');
+  await db.collection('organizations').updateOne({ _id: oid(req.orgId) }, { $set: { joinCode: code, updatedAt: new Date() } });
+  invalidate('org', req.orgId);
+  await recordAudit(db, req, { action: 'org.join_code_rotate', target: { type: 'organization', id: req.orgId } });
+  res.json({ joinCode: code });
 }));
 
 orgRoutes.use('/', rec);

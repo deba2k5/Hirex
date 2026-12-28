@@ -1,8 +1,8 @@
-import SsoSettings from './SsoSettings';
 import { useEffect, useState } from 'react';
 import { Building2, Copy, Check, Loader, RefreshCw, Trash2, UserPlus } from 'lucide-react';
 import { billingApi, rupees, type OrgResponse, type OrgInfo } from '@/lib/billing';
 import EnterpriseDialog from '@/components/billing/EnterpriseDialog';
+import SsoSettings from './SsoSettings';
 
 const date = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 const daysLeft = (iso: string) => Math.max(0, Math.ceil((new Date(iso).getTime() - Date.now()) / 86_400_000));
@@ -124,6 +124,8 @@ export default function InstitutionPanel() {
         )}
       </section>
 
+      <SsoSettings />
+
       {!!data.payments?.length && (
         <section className="rounded-2xl border border-white/[.08] bg-ink-900/70 p-6">
           <h3 className="text-lg text-ivory">Licence payments</h3>
@@ -132,8 +134,6 @@ export default function InstitutionPanel() {
           </ul>
         </section>
       )}
-
-      <SsoSettings />
 
       <EnterpriseDialog open={renew} renew onClose={() => setRenew(false)} onDone={() => void load()} />
     </div>
