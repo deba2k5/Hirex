@@ -8,6 +8,7 @@
     "server": "node server/local.js",
     "dev:all": "node scripts/dev-all.mjs",
     "seed": "node server/seed.js",
+    "verify:restore": "node scripts/verify-restore.mjs",
     "smoke": "node server/smoke.mjs",
     "build": "vite build --mode production",
     "build:dev": "vite build --mode development",
@@ -16,8 +17,7 @@
     "preview": "vite preview",
     "start": "node server/local.js",
     "loadtest": "node loadtest/candidates.mjs",
-    "test": "node --test \"server/test/*.test.js\"",
-    "verify:restore": "node scripts/verify-restore.mjs"
+    "test": "node --test \"server/test/*.test.js\""
   },
   "dependencies": {
     "@codemirror/lang-cpp": "^6.0.3",
