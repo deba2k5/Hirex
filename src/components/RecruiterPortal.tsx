@@ -11,10 +11,11 @@ import ReviewsPanel from '@/components/admin/ReviewsPanel';
 import AuditLogPanel from '@/components/admin/AuditLogPanel';
 import IntegrationsPanel from '@/components/admin/IntegrationsPanel';
 import PlacementPanel from '@/components/admin/PlacementPanel';
+import CodeChecksPanel from '@/components/admin/CodeChecksPanel';
 import { billingApi } from '@/lib/billing';
 import { ApiError } from '@/lib/api';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Activity, ArrowUpRight, Bot, CalendarClock, Users, ChevronRight, Download, FileText, Loader, RefreshCw, Search, ShieldAlert, Trash2, UserCheck, X, CreditCard, Building2, Scale, ScrollText, Plug, GraduationCap } from 'lucide-react';
+import { Activity, ArrowUpRight, Bot, CalendarClock, Users, ChevronRight, Download, FileText, Loader, RefreshCw, Search, ShieldAlert, Trash2, UserCheck, X, CreditCard, Building2, Scale, ScrollText, Plug, GraduationCap, GitCompareArrows } from 'lucide-react';
 import FlagList, { type Flag } from './exam/FlagList';
 
 interface SessionSummary {
@@ -236,7 +237,7 @@ const RecruiterPortal = ({ onBack }: { onBack: () => void }) => {
   const [reportLoading, setReportLoading] = useState(false);
   const [error, setError] = useState('');
   const [, tick] = useState(0);
-  const [tab, setTab] = useState<'candidates' | 'placement' | 'exams' | 'reviews' | 'mail' | 'audit' | 'integrations' | 'payments' | 'institution'>('candidates');
+  const [tab, setTab] = useState<'candidates' | 'placement' | 'code' | 'exams' | 'reviews' | 'mail' | 'audit' | 'integrations' | 'payments' | 'institution'>('candidates');
   // null until known; the platform owner sees payments and system health, an institution sees its own licence
   const [platform, setPlatform] = useState<boolean | null>(null);
   const [orgName, setOrgName] = useState('');
@@ -418,6 +419,10 @@ const RecruiterPortal = ({ onBack }: { onBack: () => void }) => {
               <h1 className="mt-2 text-4xl leading-[1.05] tracking-tight text-ivory sm:text-5xl">Placement <em>cell.</em></h1>
               <p className="mt-3 max-w-xl text-[.95rem] text-white/50">Import your student roster, filter by department, batch and CGPA, and compare departments by their Hirex results.</p>
             </>}
+            {tab === 'code' && <>
+              <h1 className="mt-2 text-4xl leading-[1.05] tracking-tight text-ivory sm:text-5xl">Code <em>checks.</em></h1>
+              <p className="mt-3 max-w-xl text-[.95rem] text-white/50">Find coding answers that share their structure with another student's, compare them side by side, then confirm or clear each match.</p>
+            </>}
             {tab === 'exams' && <>
               <h1 className="mt-2 text-4xl leading-[1.05] tracking-tight text-ivory sm:text-5xl">Scheduled <em>exams.</em></h1>
               <p className="mt-3 max-w-xl text-[.95rem] text-white/50">Upload a question paper, let the AI build the exam, schedule it and send it straight to registered candidates' portals.</p>
@@ -461,7 +466,7 @@ const RecruiterPortal = ({ onBack }: { onBack: () => void }) => {
         {error && <div role="alert" className="flex items-center justify-between gap-3 rounded-xl border border-signal-red/30 bg-signal-red/10 p-4 text-sm text-red-200">{error}<button onClick={() => setError('')} aria-label="Dismiss"><X className="h-4 w-4" /></button></div>}
 
         <nav className="flex flex-wrap gap-1 rounded-full border border-white/[.08] bg-ink-900/70 p-1 sm:inline-flex" aria-label="Console sections">
-          {([['candidates', 'Candidates', Users], ['placement', 'Placement', GraduationCap], ['exams', 'Scheduled exams', CalendarClock], ['reviews', 'Reviews', Scale], ['mail', 'Mail agent', Bot], ['audit', 'Audit log', ScrollText], ['integrations', 'Integrations', Plug], ['institution', platform ? 'Institutions' : 'Institution', Building2], ['payments', 'Payments', CreditCard]] as const).filter(([k]) => (k !== 'payments' || platform) && (k !== 'integrations' || platform === false)).map(([k, label, Icon]) => (
+          {([['candidates', 'Candidates', Users], ['placement', 'Placement', GraduationCap], ['code', 'Code checks', GitCompareArrows], ['exams', 'Scheduled exams', CalendarClock], ['reviews', 'Reviews', Scale], ['mail', 'Mail agent', Bot], ['audit', 'Audit log', ScrollText], ['integrations', 'Integrations', Plug], ['institution', platform ? 'Institutions' : 'Institution', Building2], ['payments', 'Payments', CreditCard]] as const).filter(([k]) => (k !== 'payments' || platform) && (k !== 'integrations' || platform === false)).map(([k, label, Icon]) => (
             <button key={k} onClick={() => setTab(k)} aria-current={tab === k ? 'page' : undefined} className={`relative inline-flex items-center gap-2 rounded-full px-4 py-2 text-[.82rem] transition ${tab === k ? 'text-ink-950' : 'text-white/60 hover:text-ivory'}`}>
               {tab === k && <motion.span layoutId="console-tab" className="absolute inset-0 rounded-full bg-volt" transition={{ type: 'spring', stiffness: 420, damping: 34 }} />}
               <Icon className="relative h-3.5 w-3.5" /><span className="relative">{label}</span>
@@ -476,6 +481,7 @@ const RecruiterPortal = ({ onBack }: { onBack: () => void }) => {
           />
         )}
         {tab === 'placement' && <PlacementPanel />}
+        {tab === 'code' && <CodeChecksPanel />}
         {tab === 'mail' && <MailAgentPanel />}
         {tab === 'reviews' && <ReviewsPanel />}
         {tab === 'audit' && <AuditLogPanel />}
