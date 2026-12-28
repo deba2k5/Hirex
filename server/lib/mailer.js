@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 //   SMTP_HOST (+ SMTP_USER / SMTP_PASS)   -> any SMTP server (Gmail app password, Brevo, SES, Mailgun ...)
 //   neither                               -> not configured: messages are logged in the outbox, not sent
 import { log } from './logger.js';
+import { examCalendar } from './calendar.js';
 
 let transporter = null;
 
@@ -99,19 +100,6 @@ function calendarLink(exam, portal) {
   return `https://calendar.google.com/calendar/render?${q}`;
 }
 
-/** iCalendar invite, so the exam lands in any calendar app. */
-export function icsFor(exam, portal) {
-  const end = new Date(exam.startAt.getTime() + exam.durationMin * 60_000);
-  const lines = [
-    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Hirex//Scheduled exams//EN', 'METHOD:PUBLISH', 'BEGIN:VEVENT',
-    `UID:${exam._id}@hirex`, `DTSTAMP:${gcalStamp(new Date())}`, `DTSTART:${gcalStamp(exam.startAt)}`, `DTEND:${gcalStamp(end)}`,
-    `SUMMARY:${String(exam.title).replace(/[,;\n]/g, ' ')} (Hirex exam)`, `DESCRIPTION:Join from your Hirex candidate portal: ${portal}`, `URL:${portal}`,
-    'BEGIN:VALARM', 'TRIGGER:-PT30M', 'ACTION:DISPLAY', 'DESCRIPTION:Exam starts in 30 minutes', 'END:VALARM',
-    'END:VEVENT', 'END:VCALENDAR',
-  ];
-  return lines.join('\r\n');
-}
-
 function shell({ preheader, eyebrow, heading, intro, rows, cta, note, footer }) {
   const rowHtml = rows
     .map(([k, v]) => `<tr><td style="padding:10px 0;color:#8a8f98;font-size:13px;width:120px;vertical-align:top">${esc(k)}</td><td style="padding:10px 0;color:#f4f1ea;font-size:15px;font-weight:600">${esc(v)}</td></tr>`)
@@ -186,6 +174,8 @@ export function examEmail(kind, exam, { name, portal, minutesLeft } = {}) {
         footer: FOOTER,
       }),
       text: `${exam.title}, scheduled for ${when.full}, has been cancelled.`,
+      // same UID, higher SEQUENCE: opening it marks the event cancelled in the candidate's calendar
+      attachments: [{ filename: 'exam.ics', content: examCalendar({ ...exam, status: 'cancelled' }, portal), contentType: 'text/calendar' }],
     };
   }
   const re = kind === 'rescheduled';
@@ -202,7 +192,7 @@ export function examEmail(kind, exam, { name, portal, minutesLeft } = {}) {
       footer: FOOTER,
     }),
     text: `${exam.title}\n${re ? 'New time' : 'Scheduled'}: ${when.full}\nDuration: ${exam.durationMin} minutes\nQuestions: ${exam.questionCount}\nPortal: ${portal}\n\n${checklist}`,
-    attachments: [{ filename: 'exam.ics', content: icsFor(exam, portal), contentType: 'text/calendar' }],
+    attachments: [{ filename: 'exam.ics', content: examCalendar(exam, portal), contentType: 'text/calendar' }],
   };
 }
 

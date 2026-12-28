@@ -23,6 +23,8 @@ import { accommodationDto, personalDeadline, readAccommodation, refreshKeyReveal
 import { log } from '../lib/logger.js';
 import { GATE_PENDING, rejoinStatus, scheduledFaceGateOn } from '../lib/faceGate.js';
 import { examScope, recruiterScope, studentScope } from '../lib/orgs.js';
+import { EXPORT_ROW_LIMIT, exportFileName, filterRoster, rosterCsv, safeFileBase, sortRoster } from '../lib/examExport.js';
+import { examCalendar } from '../lib/calendar.js';
 
 const oid = (v) => (ObjectId.isValid(String(v)) ? new ObjectId(String(v)) : null);
 const DONE = ['submitted', 'auto_submitted'];
@@ -325,14 +327,9 @@ async function loadExam(req, res, next) {
   next();
 }
 
-adminExams.get('/:id', asyncHandler(loadExam), asyncHandler(async (req, res) => {
-  const { db, exam } = req;
-  const [questions, sessions, mailAgg, mailLog] = await Promise.all([
-    db.collection('questionBank').find({ paperId: exam._id }).sort({ order: 1 }).toArray(),
-    db.collection('examSessions').find({ scheduledExamId: exam._id }).project({ userId: 1, status: 1, startedAt: 1, endedAt: 1, scheduledScore: 1, scheduledPct: 1, scheduledMax: 1, integrityScore: 1 }).toArray(),
-    db.collection('mailOutbox').aggregate([{ $match: { examId: exam._id } }, { $group: { _id: { kind: '$kind', status: '$status' }, n: { $sum: 1 } } }]).toArray(),
-    db.collection('mailOutbox').find({ examId: exam._id }).project({ to: 1, name: 1, kind: 1, status: 1, error: 1, attempts: 1, createdAt: 1, sentAt: 1 }).sort({ createdAt: -1 }).limit(300).toArray(),
-  ]);
+/** Everyone assigned to the exam, with their attempt. Only fields a recruiter already sees: no answers, keys or face data. */
+async function buildRoster(db, exam) {
+  const sessions = await db.collection('examSessions').find({ scheduledExamId: exam._id }).project({ userId: 1, status: 1, startedAt: 1, endedAt: 1, scheduledScore: 1, scheduledPct: 1, scheduledMax: 1, integrityScore: 1 }).toArray();
   const orgScope = exam.orgId ? { orgId: exam.orgId } : {};
   const audienceUsers = exam.audience?.mode === 'all'
     ? await db.collection('users').find({ role: 'candidate', ...orgScope }).project({ email: 1, displayName: 1, department: 1, enrollmentNo: 1 }).toArray()
@@ -359,8 +356,20 @@ adminExams.get('/:id', asyncHandler(loadExam), asyncHandler(async (req, res) => 
       maxScore: s?.scheduledMax ?? exam.totalPoints ?? null,
       pct: s?.scheduledPct ?? null,
       violations: s ? flagsBy.get(String(s._id)) ?? 0 : 0,
+      integrityScore: s?.integrityScore ?? null,
     };
   });
+  return { roster, sessions };
+}
+
+adminExams.get('/:id', asyncHandler(loadExam), asyncHandler(async (req, res) => {
+  const { db, exam } = req;
+  const [questions, { roster, sessions }, mailAgg, mailLog] = await Promise.all([
+    db.collection('questionBank').find({ paperId: exam._id }).sort({ order: 1 }).toArray(),
+    buildRoster(db, exam),
+    db.collection('mailOutbox').aggregate([{ $match: { examId: exam._id } }, { $group: { _id: { kind: '$kind', status: '$status' }, n: { $sum: 1 } } }]).toArray(),
+    db.collection('mailOutbox').find({ examId: exam._id }).project({ to: 1, name: 1, kind: 1, status: 1, error: 1, attempts: 1, createdAt: 1, sentAt: 1 }).sort({ createdAt: -1 }).limit(300).toArray(),
+  ]);
   const mailStats = {};
   for (const m of mailAgg) {
     mailStats[m._id.kind] ??= {};
@@ -376,6 +385,24 @@ adminExams.get('/:id', asyncHandler(loadExam), asyncHandler(async (req, res) => 
     mailConfigured: mailConfig().configured,
     serverNow: new Date(),
   });
+}));
+
+// Results CSV. loadExam scopes the exam to the recruiter's organization, so another institution's exam id is a 404.
+// ?q= and ?status= (comma-separated) apply the same filters as the portal.
+adminExams.get('/:id/results.csv', asyncHandler(loadExam), asyncHandler(async (req, res) => {
+  const { roster } = await buildRoster(req.db, req.exam);
+  const rows = sortRoster(filterRoster(roster, { q: req.query.q, status: req.query.status }));
+  if (rows.length > EXPORT_ROW_LIMIT) {
+    return res.status(413).json({ error: 'too_many_rows', detail: `An export holds at most ${EXPORT_ROW_LIMIT} rows. Narrow it with a search or status filter.` });
+  }
+  const exportedAt = new Date();
+  res.set({
+    'Content-Type': 'text/csv; charset=utf-8',
+    'Content-Disposition': `attachment; filename="${exportFileName(req.exam.title, exportedAt)}"`,
+    'Cache-Control': 'no-store',
+    'X-Row-Count': String(rows.length),
+  });
+  res.send(rosterCsv(rows, exportedAt));
 }));
 
 adminExams.put('/:id', asyncHandler(loadExam), asyncHandler(async (req, res) => {
@@ -690,6 +717,24 @@ candidateExams.get('/mine', asyncHandler(async (req, res) => {
       };
     }),
   });
+}));
+
+// Calendar file for one assigned exam. Generated on every download, so it carries the latest time,
+// and a cancelled exam comes back marked cancelled under the same UID. The link inside is the plain portal URL.
+candidateExams.get('/:id/calendar.ics', asyncHandler(async (req, res) => {
+  const id = oid(req.params.id);
+  if (!id) return res.status(400).json({ error: 'invalid_id' });
+  const db = await getDb();
+  const me = oid(req.userId);
+  const exam = await db.collection('scheduledExams').findOne({ _id: id, status: { $in: ['published', 'cancelled'] } });
+  const myOrg = (await db.collection('users').findOne({ _id: me }, { projection: { orgId: 1 } }))?.orgId ?? null;
+  if (!exam || !isAssigned(exam, me, myOrg)) return res.status(404).json({ error: 'not_found', detail: 'This exam is not assigned to you.' });
+  res.set({
+    'Content-Type': 'text/calendar; charset=utf-8',
+    'Content-Disposition': `attachment; filename="${safeFileBase(exam.title)}.ics"`,
+    'Cache-Control': 'no-store',
+  });
+  res.send(examCalendar(exam, portalUrl(exam)));
 }));
 
 // Start (or rejoin) the exam. Opens only inside its window, once per candidate.

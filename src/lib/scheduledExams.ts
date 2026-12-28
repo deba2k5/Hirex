@@ -1,4 +1,4 @@
-import { apiDelete, apiGet, apiPost, apiPut } from './api';
+import { apiDelete, apiDownload, apiGet, apiPost, apiPut } from './api';
 
 export type PaperQuestionType = 'mcq' | 'short' | 'descriptive';
 
@@ -79,6 +79,7 @@ export interface RosterRow {
   maxScore: number | null;
   pct: number | null;
   violations: number;
+  integrityScore?: number | null;
 }
 
 export interface MailLogRow {
@@ -182,6 +183,16 @@ export const examsApi = {
   mailRetry: () => apiPost<{ requeued: number; sent: number; failed: number }>('/api/admin/mail/retry', {}),
   mine: () => apiGet<{ exams: CandidateExam[]; serverNow: string }>('/api/scheduled/mine'),
   start: (id: string) => apiPost<{ sessionId: string; resumed: boolean }>(`/api/scheduled/${id}/start`, {}),
+  /** Results CSV built on the server, with the same search and status filters as the portal. */
+  exportResults: (id: string, filters: { q?: string; status?: string[] } = {}) => {
+    const params = new URLSearchParams();
+    if (filters.q?.trim()) params.set('q', filters.q.trim());
+    if (filters.status?.length) params.set('status', filters.status.join(','));
+    const qs = params.toString();
+    return apiDownload(`/api/admin/exams/${id}/results.csv${qs ? `?${qs}` : ''}`, 'results.csv');
+  },
+  /** Calendar file with the exam's latest time, or marked cancelled. */
+  calendar: (id: string) => apiDownload(`/api/scheduled/${id}/calendar.ics`, 'exam.ics'),
 };
 
 /** "in 2 h 05 m", "in 45 s" */
