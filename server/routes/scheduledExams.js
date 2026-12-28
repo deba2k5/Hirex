@@ -19,6 +19,15 @@ import { examSessions } from '../lib/metrics.js';
 import { log } from '../lib/logger.js';
 import { GATE_PENDING, rejoinStatus, scheduledFaceGateOn } from '../lib/faceGate.js';
 import { examScope, recruiterScope, studentScope } from '../lib/orgs.js';
+import { recordAudit } from '../lib/audit.js';
+
+// what an exam audit event records about it: schedule and audience, never questions or keys
+const auditView = (e) => ({
+  title: e.title, status: e.status, startAt: e.startAt, durationMin: e.durationMin, timezone: e.timezone, lateEntryMin: e.lateEntryMin,
+  audience: e.audience ? { mode: e.audience.mode, count: e.audience.mode === 'selected' ? (e.audience.userIds ?? []).length : null } : undefined,
+  questionCount: e.questionCount,
+});
+const examTarget = (e) => ({ type: 'exam', id: e._id, label: e.title });
 
 const oid = (v) => (ObjectId.isValid(String(v)) ? new ObjectId(String(v)) : null);
 const DONE = ['submitted', 'auto_submitted'];
@@ -292,9 +301,11 @@ adminExams.post('/', asyncHandler(async (req, res) => {
     updatedAt: now,
   };
   await db.collection('scheduledExams').insertOne(exam);
+  await recordAudit(db, req, { action: 'exam.create', orgId: exam.orgId, target: examTarget(exam), after: auditView(exam) });
   if (req.body?.publish) {
     const result = await publish(db, exam);
     if (result.error) return res.status(201).json({ exam: examSummary(exam), published: false, problems: result.problems });
+    await recordAudit(db, req, { action: 'exam.publish', orgId: exam.orgId, target: examTarget(exam) });
     return res.status(201).json({ exam: examSummary(result.exam), published: true, mail: result.mail });
   }
   res.status(201).json({ exam: examSummary(exam), published: false });
@@ -395,6 +406,19 @@ adminExams.put('/:id', asyncHandler(loadExam), asyncHandler(async (req, res) => 
   }
   await db.collection('scheduledExams').updateOne({ _id: exam._id }, update);
   const fresh = await db.collection('scheduledExams').findOne({ _id: exam._id });
+  const beforeView = auditView(exam);
+  const afterView = auditView(fresh);
+  const changed = Object.keys(afterView).filter((k) => JSON.stringify(beforeView[k]) !== JSON.stringify(afterView[k]));
+  const audienceChanged = value.audience && JSON.stringify(exam.audience) !== JSON.stringify(fresh.audience);
+  if (changed.length || value.questions || audienceChanged) {
+    await recordAudit(db, req, {
+      action: audienceChanged ? 'exam.audience_change' : 'exam.update',
+      orgId: exam.orgId,
+      target: examTarget(fresh),
+      before: Object.fromEntries(changed.map((k) => [k, beforeView[k]])),
+      after: { ...Object.fromEntries(changed.map((k) => [k, afterView[k]])), ...(value.questions ? { questionsReplaced: true } : {}) },
+    });
+  }
   if (fresh.status === 'published' && timeChanged) await runDueJobs({ budgetMs: 20_000 }).catch((err) => log.warn('reschedule mail failed', { error: err.message }));
   res.json({ exam: examSummary(fresh) });
 }));
@@ -423,6 +447,7 @@ adminExams.post('/:id/publish', asyncHandler(loadExam), asyncHandler(async (req,
   if (req.exam.status === 'cancelled') return res.status(409).json({ error: 'cancelled' });
   const result = await publish(req.db, req.exam);
   if (result.error) return res.status(400).json({ error: 'not_ready', detail: result.problems.join(' '), problems: result.problems });
+  await recordAudit(req.db, req, { action: 'exam.publish', orgId: req.exam.orgId, target: examTarget(req.exam) });
   res.json({ exam: examSummary(result.exam), mail: result.mail });
 }));
 
@@ -431,6 +456,7 @@ adminExams.post('/:id/unpublish', asyncHandler(loadExam), asyncHandler(async (re
   const started = await req.db.collection('examSessions').countDocuments({ scheduledExamId: req.exam._id });
   if (started) return res.status(409).json({ error: 'locked', detail: 'Candidates have already started this exam.' });
   await req.db.collection('scheduledExams').updateOne({ _id: req.exam._id }, { $set: { status: 'draft', 'mail.announcePending': false } });
+  await recordAudit(req.db, req, { action: 'exam.unpublish', orgId: req.exam.orgId, target: examTarget(req.exam), before: { status: req.exam.status }, after: { status: 'draft' } });
   res.json({ ok: true });
 }));
 
@@ -445,6 +471,7 @@ adminExams.post('/:id/cancel', asyncHandler(loadExam), asyncHandler(async (req, 
     await drainOutbox(db, { budgetMs: 20_000, examId: exam._id });
     void tickInBackground();
   }
+  await recordAudit(db, req, { action: 'exam.cancel', orgId: exam.orgId, target: examTarget(exam), before: { status: exam.status }, after: { status: 'cancelled', notified } });
   res.json({ ok: true, notified });
 }));
 
@@ -457,6 +484,7 @@ adminExams.delete('/:id', asyncHandler(loadExam), asyncHandler(async (req, res) 
     db.collection('mailOutbox').deleteMany({ examId: exam._id }),
     db.collection('scheduledExams').deleteOne({ _id: exam._id }),
   ]);
+  await recordAudit(db, req, { action: 'exam.delete', orgId: exam.orgId, target: examTarget(exam), before: auditView(exam) });
   res.json({ ok: true });
 }));
 
@@ -473,6 +501,7 @@ adminExams.post('/:id/send', asyncHandler(loadExam), asyncHandler(async (req, re
   const queued = await enqueueExamMail(db, exam, kind, list, { version: `manual-${Date.now()}`, minutesLeft: minutesLeft > 0 ? minutesLeft : 1 });
   const { sent, failed } = await drainOutbox(db, { budgetMs: 25_000, examId: exam._id });
   void tickInBackground();
+  await recordAudit(db, req, { action: 'exam.mail_send', orgId: exam.orgId, target: examTarget(exam), after: { kind, recipients: mode, queued } });
   res.json({ queued, sent, failed, configured: mailConfig().configured });
 }));
 

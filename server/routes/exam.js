@@ -18,6 +18,7 @@ import { INTERVIEW_SECONDS, STAGES, gradeAndAsk, nextStage, openingQuestion, sta
 import { log } from '../lib/logger.js';
 import { extractDocumentText } from '../lib/documentText.js';
 import { finalizeScheduledSession } from '../lib/scheduler.js';
+import { effectiveScore } from '../lib/review.js';
 
 const router = express.Router();
 
@@ -141,9 +142,10 @@ router.get('/sessions/:id/report', requireAuth, loadOwnedSession, asyncHandler(a
     group.total += 1;
     group.maxScore += question.points ?? 0;
     if (response?.answer?.trim()) group.answered += 1;
+    const counted = response ? effectiveScore(response) : 0;
     if (response && typeof response.score === 'number') {
-      group.score += response.score;
-      if (response.score >= (question.points ?? 0) && (question.points ?? 0) > 0) group.correct += 1;
+      group.score += counted;
+      if (counted >= (question.points ?? 0) && (question.points ?? 0) > 0) group.correct += 1;
     }
     summary.set(key, group);
     return {
@@ -155,9 +157,13 @@ router.get('/sessions/:id/report', requireAuth, loadOwnedSession, asyncHandler(a
       answered: Boolean(response?.answer?.trim()),
       answer: response?.answer ?? '',
       correctAnswer: ended ? question.correctAnswer ?? null : null,
-      result: !response?.answer?.trim() ? 'unanswered' : response?.score >= (question.points ?? 0) && (question.points ?? 0) > 0 ? 'correct' : 'review',
-      score: response?.score ?? 0,
+      result: !response?.answer?.trim() ? 'unanswered' : counted >= (question.points ?? 0) && (question.points ?? 0) > 0 ? 'correct' : 'review',
+      score: counted,
       maxScore: question.points ?? 0,
+      // the automatic (AI or exact) mark, and a person's override when one was made
+      autoScore: response ? Number(response.score ?? 0) : null,
+      reviewedScore: typeof response?.review?.score === 'number' ? response.review.score : null,
+      ...(response?.review && ended ? { reviewNote: response.review.reason } : {}),
       ...(response?.aiFeedback && ended ? { aiFeedback: response.aiFeedback } : {}),
       ...(voiceByQuestion.has(String(question._id))
         ? (() => {

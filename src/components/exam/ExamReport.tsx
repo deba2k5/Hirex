@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { apiGet } from '@/lib/api';
+import { reviewsApi, type ReviewRequest } from '@/lib/reviews';
+import ReviewRequestControl from './ReviewRequest';
 import { ArrowRight, Download, FileText, Mic, ShieldAlert, Sparkles } from 'lucide-react';
 
 interface TopicSummary {
@@ -9,6 +11,7 @@ interface QuestionResult {
   id: string; round: string; prompt: string; topic: string; subtopic: string;
   answered: boolean; answer: string; correctAnswer: string | null; result: 'correct' | 'review' | 'unanswered'; score: number; maxScore: number;
   transcript?: string | null; aiScore?: number | null; aiFeedback?: string | null;
+  autoScore?: number | null; reviewedScore?: number | null; reviewNote?: string;
 }
 interface CvProfile {
   name?: string; headline?: string; yearsExperience?: number; skills?: string[]; education?: string;
@@ -71,12 +74,15 @@ const ExamReport = ({ sessionId, onContinue }: { sessionId: string; onContinue: 
   const [report, setReport] = useState<Report | null>(null);
   const [error, setError] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
+  const [requests, setRequests] = useState<ReviewRequest[]>([]);
 
   useEffect(() => {
     apiGet<{ report: Report }>(`/api/exam/sessions/${sessionId}/report`)
       .then(({ report: result }) => setReport(result))
       .catch((err) => setError(err instanceof Error ? err.message : 'Unable to load the exam report.'));
+    reviewsApi.mine(sessionId).then((r) => setRequests(r.requests)).catch(() => setRequests([]));
   }, [sessionId]);
+  const reviewable = (q: QuestionResult) => q.answered && q.result !== 'correct' && !!report && !report.answersHidden && ['submitted', 'auto_submitted'].includes(report.status);
 
   const filteredQuestions = useMemo(
     () => report?.questions.filter((question) => filter === 'all' || question.result === filter) ?? [],
@@ -265,6 +271,12 @@ const ExamReport = ({ sessionId, onContinue }: { sessionId: string; onContinue: 
 
                       {q.correctAnswer && q.result !== 'correct' && !q.transcript && (
                         <p className="mt-2 text-sm text-volt/90"><span className="text-white/40">Expected — </span>{q.correctAnswer}</p>
+                      )}
+                      {typeof q.reviewedScore === 'number' && (
+                        <p className="mt-2 text-sm text-ivory">Reviewed by an examiner: <span className="font-semibold text-volt">{q.reviewedScore}/{q.maxScore}</span> <span className="text-white/45">(automatic mark {q.autoScore ?? 0}/{q.maxScore})</span>{q.reviewNote ? <span className="block text-white/60">{q.reviewNote}</span> : null}</p>
+                      )}
+                      {reviewable(q) && (
+                        <ReviewRequestControl sessionId={sessionId} questionId={q.id} existing={requests.find((r) => r.questionId === q.id)} onRequested={(r) => setRequests((list) => [r, ...list])} />
                       )}
                     </div>
                     {typeof q.aiScore === 'number' ? (
