@@ -5,9 +5,10 @@ import express from 'express';
 import { getDb } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
-import { oid, recruiterScope, studentScope } from '../lib/orgs.js';
+import { examScope, oid, recruiterScope, studentScope } from '../lib/orgs.js';
 import { recordAudit } from '../lib/audit.js';
-import { countingFlags } from '../lib/flags.js';
+import { cleanNote, countingFlags } from '../lib/flags.js';
+import { evaluateDrive, readDrive } from '../lib/drives.js';
 import { buildStudents, departmentSummary, filterStudents, FINISHED, parseRoster, SECTIONS } from '../lib/placement.js';
 
 export const placementRoutes = express.Router();
@@ -94,5 +95,168 @@ placementRoutes.delete('/roster/:id', asyncHandler(async (req, res) => {
   const doc = gone?.value !== undefined ? gone.value : gone;
   if (!doc?._id) return res.status(404).json({ error: 'not_found' });
   await recordAudit(db, req, { action: 'placement.remove', target: { type: 'roster', id, label: doc.email } });
+  res.json({ ok: true });
+}));
+
+// ---- Company drives ------------------------------------------------------------------------------------------
+const drives = async (db) => db.collection('placementDrives');
+const FINISHED_STATUSES = FINISHED;
+
+const stageLabel = (st, titles) => (st.kind === 'exam' ? titles.get(String(st.examId)) ?? 'Deleted exam' : `Practice · ${st.section.replace('_', ' ')}`);
+function driveDto(d, titles, counts) {
+  return {
+    id: String(d._id),
+    company: d.company,
+    role: d.role,
+    ctc: d.ctc ?? '',
+    location: d.location ?? '',
+    notes: d.notes ?? '',
+    deadline: d.deadline ?? null,
+    eligibility: d.eligibility,
+    stages: d.stages.map((st) => ({ kind: st.kind, examId: st.examId ? String(st.examId) : undefined, section: st.section, cutoff: st.cutoff, label: stageLabel(st, titles) })),
+    status: d.status,
+    published: d.published ? { at: d.published.at, count: d.published.emails.length } : null,
+    createdAt: d.createdAt,
+    counts: counts ?? null,
+  };
+}
+
+/** Titles of this recruiter's scheduled exams named by these stages. */
+async function examTitles(db, req, stageLists) {
+  const ids = [...new Set(stageLists.flat().filter((s) => s.kind === 'exam').map((s) => String(s.examId)))].map((x) => oid(x));
+  if (!ids.length) return new Map();
+  const rows = await db.collection('scheduledExams').find({ _id: { $in: ids }, ...examScope(req) }).project({ title: 1 }).toArray();
+  return new Map(rows.map((r) => [String(r._id), r.title]));
+}
+
+/** Best finished percentage per exam and student, for these stages. */
+async function examScoresFor(db, stages) {
+  const ids = stages.filter((s) => s.kind === 'exam').map((s) => s.examId);
+  if (!ids.length) return new Map();
+  const rows = await db.collection('examSessions').aggregate([
+    { $match: { scheduledExamId: { $in: ids }, status: { $in: FINISHED_STATUSES }, scheduledPct: { $type: 'number' } } },
+    { $group: { _id: { e: '$scheduledExamId', u: '$userId' }, pct: { $max: '$scheduledPct' } } },
+  ]).toArray();
+  return new Map(rows.map((r) => [`${r._id.e}:${r._id.u}`, Math.round(r.pct * 10) / 10]));
+}
+
+async function evaluate(db, req, drive, students) {
+  return evaluateDrive(drive, students ?? await loadStudents(db, req), await examScoresFor(db, drive.stages));
+}
+
+async function readOwnedDrive(req, res) {
+  const id = oid(req.params.id);
+  if (!id) { res.status(400).json({ error: 'invalid_id' }); return null; }
+  const db = await getDb();
+  const drive = await (await drives(db)).findOne({ _id: id, orgId: rosterOrg(req) });
+  if (!drive) { res.status(404).json({ error: 'not_found' }); return null; }
+  return { db, drive };
+}
+
+async function validStages(db, req, value) {
+  const titles = await examTitles(db, req, [value.stages]);
+  const missing = value.stages.find((s) => s.kind === 'exam' && !titles.has(String(s.examId)));
+  return missing ? 'One of the exams is not one of your scheduled exams.' : null;
+}
+
+placementRoutes.get('/drives', asyncHandler(async (req, res) => {
+  const db = await getDb();
+  const list = await (await drives(db)).find({ orgId: rosterOrg(req) }).sort({ createdAt: -1 }).limit(200).toArray();
+  const titles = await examTitles(db, req, list.map((d) => d.stages));
+  const students = list.length ? await loadStudents(db, req) : [];
+  const out = [];
+  for (const d of list) out.push(driveDto(d, titles, (await evaluate(db, req, d, students)).counts));
+  res.json({ drives: out, sections: Object.keys(SECTIONS) });
+}));
+
+placementRoutes.post('/drives', asyncHandler(async (req, res) => {
+  const { value, error } = readDrive(req.body);
+  if (error) return res.status(400).json({ error: 'invalid_input', detail: error });
+  const db = await getDb();
+  const bad = await validStages(db, req, value);
+  if (bad) return res.status(400).json({ error: 'invalid_input', detail: bad });
+  const doc = { ...value, orgId: rosterOrg(req), status: 'open', decisions: [], published: null, createdBy: req.userId, createdAt: new Date(), updatedAt: new Date() };
+  const { insertedId } = await (await drives(db)).insertOne(doc);
+  await recordAudit(db, req, { action: 'drive.create', target: { type: 'drive', id: insertedId, label: `${value.company} · ${value.role}` }, after: { stages: value.stages.length } });
+  res.status(201).json({ drive: driveDto({ ...doc, _id: insertedId }, await examTitles(db, req, [value.stages])) });
+}));
+
+placementRoutes.get('/drives/:id', asyncHandler(async (req, res) => {
+  const got = await readOwnedDrive(req, res);
+  if (!got) return;
+  const { db, drive } = got;
+  const { rows, counts } = await evaluate(db, req, drive);
+  const titles = await examTitles(db, req, [drive.stages]);
+  res.json({ drive: driveDto(drive, titles, counts), candidates: rows, publishedEmails: drive.published?.emails ?? [] });
+}));
+
+placementRoutes.put('/drives/:id', asyncHandler(async (req, res) => {
+  const got = await readOwnedDrive(req, res);
+  if (!got) return;
+  const { db, drive } = got;
+  if (drive.status === 'published') return res.status(409).json({ error: 'published', detail: 'Reopen the drive to change it.' });
+  const { value, error } = readDrive(req.body);
+  if (error) return res.status(400).json({ error: 'invalid_input', detail: error });
+  const bad = await validStages(db, req, value);
+  if (bad) return res.status(400).json({ error: 'invalid_input', detail: bad });
+  await (await drives(db)).updateOne({ _id: drive._id }, { $set: { ...value, updatedAt: new Date() } });
+  await recordAudit(db, req, { action: 'drive.update', target: { type: 'drive', id: drive._id, label: `${value.company} · ${value.role}` } });
+  res.json({ drive: driveDto({ ...drive, ...value }, await examTitles(db, req, [value.stages])) });
+}));
+
+placementRoutes.delete('/drives/:id', asyncHandler(async (req, res) => {
+  const got = await readOwnedDrive(req, res);
+  if (!got) return;
+  const { db, drive } = got;
+  await (await drives(db)).deleteOne({ _id: drive._id });
+  await recordAudit(db, req, { action: 'drive.delete', target: { type: 'drive', id: drive._id, label: `${drive.company} · ${drive.role}` } });
+  res.json({ ok: true });
+}));
+
+// A recruiter's own call on one student: include, exclude, or back to automatic. Include and exclude need a reason.
+placementRoutes.post('/drives/:id/decisions', asyncHandler(async (req, res) => {
+  const got = await readOwnedDrive(req, res);
+  if (!got) return;
+  const { db, drive } = got;
+  if (drive.status === 'published') return res.status(409).json({ error: 'published', detail: 'Reopen the drive to change the shortlist.' });
+  const email = String(req.body?.email ?? '').trim().toLowerCase();
+  const decision = req.body?.decision ?? null;
+  if (![null, 'include', 'exclude'].includes(decision)) return res.status(400).json({ error: 'invalid_input', detail: 'decision must be include, exclude or null.' });
+  const { rows } = await evaluate(db, req, drive);
+  const row = rows.find((r) => r.email === email);
+  if (!row) return res.status(404).json({ error: 'not_eligible', detail: 'That student is not eligible for this drive.' });
+  if (decision === 'include' && !row.joined) return res.status(400).json({ error: 'invalid_input', detail: 'This student has not joined Hirex yet.' });
+  const note = cleanNote(req.body?.note, { required: decision !== null });
+  if (note === null) return res.status(400).json({ error: 'invalid_input', detail: 'Give a reason (up to 1000 characters).' });
+  const kept = (drive.decisions ?? []).filter((d) => d.email !== email);
+  const decisions = decision ? [...kept, { email, decision, note, by: req.userId, at: new Date() }] : kept;
+  await (await drives(db)).updateOne({ _id: drive._id }, { $set: { decisions, updatedAt: new Date() } });
+  await recordAudit(db, req, { action: decision ? `drive.${decision}` : 'drive.decision_clear', target: { type: 'drive', id: drive._id, label: `${drive.company} · ${email}` }, before: { status: row.status }, note: note || undefined });
+  const after = await evaluate(db, req, { ...drive, decisions });
+  res.json({ candidate: after.rows.find((r) => r.email === email), counts: after.counts });
+}));
+
+// Freezes the shortlist as it stands. Reopening keeps the last published list on record until the next publish.
+placementRoutes.post('/drives/:id/publish', asyncHandler(async (req, res) => {
+  const got = await readOwnedDrive(req, res);
+  if (!got) return;
+  const { db, drive } = got;
+  if (drive.status === 'published') return res.status(409).json({ error: 'published', detail: 'This shortlist is already published.' });
+  const { rows, counts } = await evaluate(db, req, drive);
+  const emails = rows.filter((r) => r.status === 'shortlisted').map((r) => r.email);
+  if (!emails.length) return res.status(400).json({ error: 'empty_shortlist', detail: 'Nobody is shortlisted yet.' });
+  const published = { at: new Date(), by: req.userId, emails, pending: counts.pending };
+  await (await drives(db)).updateOne({ _id: drive._id }, { $set: { status: 'published', published, updatedAt: new Date() } });
+  await recordAudit(db, req, { action: 'drive.publish', target: { type: 'drive', id: drive._id, label: `${drive.company} · ${drive.role}` }, after: { shortlisted: emails.length, pending: counts.pending } });
+  res.json({ published: { at: published.at, count: emails.length } });
+}));
+
+placementRoutes.post('/drives/:id/reopen', asyncHandler(async (req, res) => {
+  const got = await readOwnedDrive(req, res);
+  if (!got) return;
+  const { db, drive } = got;
+  if (drive.status !== 'published') return res.status(409).json({ error: 'not_published' });
+  await (await drives(db)).updateOne({ _id: drive._id }, { $set: { status: 'open', updatedAt: new Date() } });
+  await recordAudit(db, req, { action: 'drive.reopen', target: { type: 'drive', id: drive._id, label: `${drive.company} · ${drive.role}` } });
   res.json({ ok: true });
 }));

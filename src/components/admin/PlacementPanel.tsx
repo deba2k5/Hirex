@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDownUp, Download, FileUp, GraduationCap, Loader, RefreshCw, Search, Trash2, X } from 'lucide-react';
+import DrivesPanel from './DrivesPanel';
 import { placementApi, SECTION_NAMES, studentsCsv, type Dashboard, type Filters, type ImportResult } from '@/lib/placement';
 
 const field = 'h-10 rounded-xl border border-white/10 bg-ink-950/70 px-3 text-[.85rem] text-ivory outline-none placeholder:text-white/30 focus:border-volt/60';
@@ -190,7 +191,7 @@ function Departments({ data, onPick, active }: { data: Dashboard; onPick: (branc
 const STATUS = [['', 'Everyone'], ['joined', 'Joined Hirex'], ['not_joined', 'Not joined'], ['attempted', 'Attempted'], ['not_attempted', 'Not attempted']] as const;
 const PAGE = 100;
 
-export default function PlacementPanel() {
+function StudentsView() {
   const [filters, setFilters] = useState<Filters>({ sort: 'average' });
   const [search, setSearch] = useState('');
   const [data, setData] = useState<Dashboard | null>(null);
@@ -355,6 +356,21 @@ export default function PlacementPanel() {
         </section>
       )}
       {!data && loading && <div className="flex justify-center py-16 text-white/50"><Loader className="h-5 w-5 animate-spin" /></div>}
+    </div>
+  );
+}
+
+/** The placement cell: the student roster and dashboard, and company drives. */
+export default function PlacementPanel() {
+  const [view, setView] = useState<'students' | 'drives'>('students');
+  return (
+    <div className="space-y-5">
+      <div className="inline-flex rounded-full border border-white/10 bg-ink-900/60 p-1" role="tablist" aria-label="Placement views">
+        {([['students', 'Students'], ['drives', 'Company drives']] as const).map(([k, l]) => (
+          <button key={k} role="tab" aria-selected={view === k} onClick={() => setView(k)} className={`rounded-full px-4 py-1.5 text-[.8rem] transition ${view === k ? 'bg-ivory text-ink-950' : 'text-white/60 hover:text-ivory'}`}>{l}</button>
+        ))}
+      </div>
+      {view === 'students' ? <StudentsView /> : <DrivesPanel />}
     </div>
   );
 }

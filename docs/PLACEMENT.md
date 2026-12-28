@@ -29,6 +29,23 @@ The **Placement** tab in the recruiter console gives a college's placement cell 
 - **Students:** sortable by average score, CGPA, name or flags. Flags count only flags a recruiter has not dismissed.
 - **Export CSV:** downloads the filtered list with each section's best score.
 
+## Company drives
+
+**Placement → Company drives** runs one company's hiring round.
+
+- **Setup:** a drive names the company, the role, and optionally the package, location and closing date.
+  - **Eligibility:** departments, batches and a minimum CGPA, all read from the roster. Leaving a list empty means everyone. A student with no CGPA on file does not meet a CGPA bar.
+  - **Stages (1 to 6):** each is one of the institution's scheduled exams or a practice section, with a cutoff percentage. For a scheduled exam the student's best finished attempt counts; for a practice section, their best finished attempt in that section.
+- **Automatic shortlist:** every eligible student is placed as their results come in:
+  - **Shortlisted:** at or above every cutoff.
+  - **Not shortlisted:** below any one cutoff.
+  - **Pending:** a stage is still to be taken.
+  - **Not joined:** on the roster but without a Hirex account.
+- **By hand:** a recruiter can include or exclude any eligible student. Both need a reason, which is shown beside the student and kept in the audit log. **Automatic** removes the decision.
+- **Publish:** freezes the shortlist. Editing and decisions are locked until the drive is reopened, and the published list stays on record until the next publish. Nothing is emailed to students.
+- **Export CSV:** the drive's students with stage scores, status and any recruiter decision.
+- **Audit:** `drive.create`, `drive.update`, `drive.delete`, `drive.include`, `drive.exclude`, `drive.decision_clear`, `drive.publish`, `drive.reopen`.
+
 ## API
 
 All routes need a recruiter token. An institution's recruiters see only their institution.
@@ -36,3 +53,7 @@ All routes need a recruiter token. An institution's recruiters see only their in
 - `GET /api/placement/dashboard?branch=&batch=&minCgpa=&maxCgpa=&status=&q=&sort=` returns `{ total, matched, students, departments, overall, options }`.
 - `POST /api/placement/import` with `{ csv, apply }`. Without `apply: true` it is a dry run.
 - `DELETE /api/placement/roster/:id`
+- `GET /api/placement/drives`, `POST /api/placement/drives`
+- `GET | PUT | DELETE /api/placement/drives/:id`
+- `POST /api/placement/drives/:id/decisions` with `{ email, decision: 'include' | 'exclude' | null, note }`
+- `POST /api/placement/drives/:id/publish`, `POST /api/placement/drives/:id/reopen`
