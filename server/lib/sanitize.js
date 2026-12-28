@@ -12,6 +12,9 @@ export function toUserDto(userDoc) {
     enrollmentStatus: userDoc.enrollmentStatus ?? 'pending',
     orgId: userDoc.orgId ? String(userDoc.orgId) : null,
     freeTrial: Boolean(userDoc.freeTrial),
+    // accounts created before verification existed count as verified
+    emailVerified: userDoc.emailVerified !== false,
+    sso: Boolean(userDoc.sso?.sub),
     proUntil: userDoc.proUntil && new Date(userDoc.proUntil) > new Date() ? new Date(userDoc.proUntil).toISOString() : null,
   };
 }

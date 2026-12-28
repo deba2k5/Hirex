@@ -11,6 +11,8 @@ export interface Profile {
   role: 'candidate' | 'recruiter';
   faceEnrolled: boolean;
   enrollmentStatus: 'pending' | 'in_progress' | 'completed';
+  /** false only for accounts that have not confirmed their email yet */
+  emailVerified?: boolean;
 }
 
 interface AuthProfileState {

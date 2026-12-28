@@ -5,6 +5,8 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import authRoutes from './routes/auth.js';
+import { accountRoutes } from './routes/account.js';
+import { ssoRoutes } from './routes/sso.js';
 import faceRoutes from './routes/face.js';
 import companyRoutes from './routes/companies.js';
 import examRoutes from './routes/exam.js';
@@ -65,6 +67,8 @@ app.get('/metrics', async (req, res) => {
 });
 
 app.use('/api/auth', authRoutes);
+app.use('/api/auth', accountRoutes);
+app.use('/api/auth/sso', ssoRoutes);
 app.use('/api/face', faceRoutes);
 app.use('/api', companyRoutes);
 app.use('/api/exam', examRoutes);

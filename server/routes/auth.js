@@ -11,6 +11,8 @@ import { trackLater } from '../lib/analytics.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
 import { tickInBackground } from '../lib/scheduler.js';
 import { joinOrg } from '../lib/orgs.js';
+import { sendVerification } from './account.js';
+import { log } from '../lib/logger.js';
 
 const router = express.Router();
 const TOKEN_EXPIRY = '7d';
@@ -62,6 +64,7 @@ router.post('/signup', asyncHandler(async (req, res) => {
     role: 'candidate',
     faceEnrolled: false,
     enrollmentStatus: 'pending',
+    emailVerified: false,
     createdAt: now,
     updatedAt: now,
   };
@@ -83,6 +86,8 @@ router.post('/signup', asyncHandler(async (req, res) => {
     }
     Object.assign(doc, await users.findOne({ _id: insertedId }, { projection: { orgId: 1, proUntil: 1 } }));
   }
+  // the account works at once; the emailed link confirms the address
+  await sendVerification(db, doc).catch((err) => log.warn('verification email failed', { error: err.message }));
 
   res.status(201).json({ token: issueToken(doc), user: toUserDto(doc) });
 }));
@@ -134,6 +139,11 @@ router.post('/recruiter-login', asyncHandler(async (req, res) => {
     // an institution's recruiter (Enterprise licence)
     const db = await getDb();
     const rec = await db.collection('users').findOne({ email: id.trim().toLowerCase(), role: 'recruiter' });
+    // an institution can require its recruiters to use its identity provider
+    const recOrg = rec?.orgId ? await db.collection('organizations').findOne({ _id: rec.orgId }, { projection: { 'sso.enabled': 1, 'sso.passwordLogin': 1 } }) : null;
+    if (recOrg?.sso?.enabled && recOrg.sso.passwordLogin === 'disabled') {
+      return res.status(403).json({ error: 'sso_required', detail: 'Your institution signs you in through its own login. Use "Sign in with your institution".' });
+    }
     const ok = rec ? (await verifyPassword(password, rec.passwordHash)).ok : false;
     if (!ok) {
       authEvents.inc({ event: 'recruiter_login_failed' });

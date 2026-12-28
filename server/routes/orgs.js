@@ -6,6 +6,7 @@ import { requireAuth, requireRole } from '../middleware/auth.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
 import { createRecruiter, joinOrg, oid, orgActive, orgDto, orgUsage, recruiterScope } from '../lib/orgs.js';
 import { invalidate } from '../lib/cache.js';
+import { normalizeIssuer } from '../lib/oidc.js';
 import { proStatus } from '../lib/razorpay.js';
 import { recordAudit } from '../lib/audit.js';
 
@@ -53,6 +54,7 @@ rec.post('/recruiters', activeOnly, asyncHandler(async (req, res) => {
   const db = await getDb();
   const r = await createRecruiter(db, req.org, req.body ?? {});
   if (!r.ok) return res.status(r.status).json({ error: r.error, detail: r.detail });
+  await db.collection('organizations').updateOne({ _id: oid(req.orgId) }, { $pull: { 'sso.removedEmails': r.user.email } });
   await recordAudit(db, req, { action: 'recruiter.add', target: { type: 'recruiter', id: r.user._id, label: r.user.email }, after: { name: r.user.displayName } });
   res.status(201).json({ id: String(r.user._id), name: r.user.displayName, email: r.user.email });
 }));
@@ -66,8 +68,52 @@ rec.delete('/recruiters/:id', asyncHandler(async (req, res) => {
   const removed = await db.collection('users').findOneAndDelete({ _id: id, role: 'recruiter', orgId: oid(req.orgId) }, { projection: { email: 1 } });
   const gone = removed?.value !== undefined ? removed.value : removed;
   if (!gone?._id) return res.status(404).json({ error: 'not_found' });
+  // a removed recruiter is not provisioned again by SSO until someone adds them back
+  await db.collection('organizations').updateOne({ _id: oid(req.orgId) }, { $addToSet: { 'sso.removedEmails': gone.email } });
   await recordAudit(db, req, { action: 'recruiter.remove', target: { type: 'recruiter', id, label: gone.email } });
   res.json({ ok: true });
+}));
+
+// Single sign-on settings. The client secret is write-only: it is never sent back.
+const DOMAIN_RE = /^(?=.{3,253}$)([a-z0-9](-?[a-z0-9])*\.)+[a-z]{2,}$/;
+const ssoView = (sso) => ({
+  enabled: Boolean(sso?.enabled), issuer: sso?.issuer ?? '', clientId: sso?.clientId ?? '', hasClientSecret: Boolean(sso?.clientSecret),
+  domains: sso?.domains ?? [], jitProvisioning: Boolean(sso?.jitProvisioning), passwordLogin: sso?.passwordLogin === 'disabled' ? 'disabled' : 'allowed',
+});
+
+rec.get('/sso', asyncHandler(async (req, res) => {
+  if (!req.orgId) return res.status(400).json({ error: 'invalid_input', detail: 'SSO is set per institution.' });
+  const db = await getDb();
+  const org = await db.collection('organizations').findOne({ _id: oid(req.orgId) }, { projection: { sso: 1 } });
+  res.json({ sso: ssoView(org?.sso), redirectUri: process.env.SSO_REDIRECT_URI || `${req.protocol}://${req.get('host')}/api/auth/sso/callback` });
+}));
+
+rec.put('/sso', activeOnly, asyncHandler(async (req, res) => {
+  if (!req.orgId) return res.status(400).json({ error: 'invalid_input', detail: 'SSO is set per institution.' });
+  const b = req.body ?? {};
+  const db = await getDb();
+  const org = await db.collection('organizations').findOne({ _id: oid(req.orgId) }, { projection: { sso: 1 } });
+  const enabled = b.enabled === true;
+  const issuer = normalizeIssuer(b.issuer);
+  const clientId = String(b.clientId ?? '').trim().slice(0, 300);
+  const clientSecret = typeof b.clientSecret === 'string' && b.clientSecret.trim() ? b.clientSecret.trim().slice(0, 500) : org?.sso?.clientSecret ?? '';
+  const domains = [...new Set((Array.isArray(b.domains) ? b.domains : String(b.domains ?? '').split(/[\s,;]+/)).map((d) => String(d).trim().toLowerCase()).filter(Boolean))].slice(0, 20);
+  if (enabled) {
+    if (!/^https:\/\/[^\s/]+/.test(issuer)) return res.status(400).json({ error: 'invalid_input', detail: 'The issuer must be an https:// URL.' });
+    if (!clientId || !clientSecret) return res.status(400).json({ error: 'invalid_input', detail: 'Enter the client ID and client secret from your identity provider.' });
+    if (!domains.length || !domains.every((d) => DOMAIN_RE.test(d))) return res.status(400).json({ error: 'invalid_input', detail: 'List your institution\'s email domains, e.g. college.edu.' });
+    // a domain belongs to one institution only, so nobody can route another institution's staff to their provider
+    const taken = await db.collection('organizations').findOne({ _id: { $ne: oid(req.orgId) }, 'sso.domains': { $in: domains } }, { projection: { _id: 1 } });
+    if (taken) return res.status(409).json({ error: 'domain_taken', detail: 'One of these domains is already used by another institution. Contact Hirex support.' });
+  }
+  const sso = {
+    ...(org?.sso ?? {}), enabled, issuer, clientId, clientSecret, domains,
+    jitProvisioning: b.jitProvisioning === true, passwordLogin: b.passwordLogin === 'disabled' ? 'disabled' : 'allowed', updatedAt: new Date(),
+  };
+  await db.collection('organizations').updateOne({ _id: oid(req.orgId) }, { $set: { sso } });
+  invalidate('org', req.orgId);
+  await recordAudit(db, req, { action: 'org.sso_change', target: { type: 'organization', id: req.orgId }, before: ssoView(org?.sso), after: ssoView(sso) });
+  res.json({ sso: ssoView(sso) });
 }));
 
 rec.post('/join-code', activeOnly, asyncHandler(async (req, res) => {

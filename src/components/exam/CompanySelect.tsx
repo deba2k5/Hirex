@@ -10,6 +10,7 @@ import { ApiError } from '@/lib/api';
 import { Reveal, SpotlightCard } from '@/components/landing/motion';
 import BillingHistory from '@/components/billing/BillingHistory';
 import ScheduledExamsStrip from './ScheduledExamsStrip';
+import VerifyEmailBanner from '@/components/auth/VerifyEmailBanner';
 
 interface CompanySelectProps {
   onSessionReady: (sessionId: string) => void;
@@ -223,6 +224,7 @@ const CompanySelect = ({ onSessionReady, onBack, onReports, onOpenReport }: Comp
         <HeaderButton onClick={onBack}>Log out</HeaderButton>
       </AppHeader>
       <UpgradeDialog open={upgrade.open} reason={upgrade.reason} pro={pro} onClose={() => setUpgrade({ open: false })} onUpgraded={(p) => { setPro(p); void loadBilling(); }} />
+      {profile && profile.emailVerified === false && <VerifyEmailBanner email={profile.email} />}
 
       <main className="mx-auto max-w-[1120px] px-5 pt-16 sm:px-8 lg:pt-24">
         <Reveal>
