@@ -77,7 +77,7 @@ export async function orgUsage(db, orgId) {
  * The seat is written first and counted after: the last writer sees every other holder, so whoever finds the
  * organization over its limit gives the seat back. Racers for the last seat may all step back, so they retry.
  */
-async function takeSeat({ limit, count, claim, release }) {
+export async function takeSeat({ limit, count, claim, release }) {
   for (let attempt = 0; attempt < 5; attempt++) {
     if (attempt) await new Promise((r) => setTimeout(r, Math.random() * 20 * 2 ** attempt));
     if (await count() >= limit) continue; // may be a racer about to step back

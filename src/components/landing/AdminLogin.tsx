@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { ArrowLeft, ArrowRight, Building2, Eye, EyeOff, Lock } from 'lucide-react';
+import ForgotPassword from '@/components/auth/ForgotPassword';
+import { accountApi } from '@/lib/account';
+import { ArrowLeft, ArrowRight, Building2, Eye, EyeOff, KeyRound, Lock } from 'lucide-react';
 import { BrandMark, Wordmark } from './brand';
 
 interface Props {
@@ -26,6 +28,24 @@ const CAPABILITIES: Array<[string, string]> = [
 /** Recruiter sign-in, in the Signal language of the rest of the app. Behaviour is unchanged. */
 export default function AdminLogin({ credentials, onChange, error, loading, onSubmit, onCancel, onEnterprise }: Props) {
   const [show, setShow] = useState(false);
+  const [ssoBusy, setSsoBusy] = useState(false);
+  const [ssoMsg, setSsoMsg] = useState('');
+  const [forgot, setForgot] = useState(false);
+  // SSO starts from the email: its domain picks the institution, never a value the user types in as an org
+  const sso = async () => {
+    const email = credentials.id.trim();
+    if (!email.includes('@')) return setSsoMsg('Enter your institution email first.');
+    setSsoBusy(true);
+    setSsoMsg('');
+    try {
+      const r = await accountApi.ssoDiscover(email);
+      if (r.sso) accountApi.ssoStart(email);
+      else { setSsoMsg('Your institution does not use single sign-on. Sign in with your password.'); setSsoBusy(false); }
+    } catch {
+      setSsoMsg('Single sign-on is not available right now.');
+      setSsoBusy(false);
+    }
+  };
   return (
     <div className="hirex-app-shell relative grid min-h-screen overflow-hidden lg:grid-cols-[1fr_1fr]">
       {/* form */}
@@ -42,6 +62,7 @@ export default function AdminLogin({ credentials, onChange, error, loading, onSu
         </div>
 
         <div className="flex flex-1 items-center justify-center py-12">
+          {forgot ? <div className="w-full max-w-[400px]"><ForgotPassword initialEmail={credentials.id.includes('@') ? credentials.id : ''} onBack={() => setForgot(false)} /></div> : (
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -101,7 +122,12 @@ export default function AdminLogin({ credentials, onChange, error, loading, onSu
               {loading ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-ink-950/30 border-t-ink-950" /> : <Lock className="h-4 w-4" />}
               {loading ? 'Checking…' : 'Sign in to console'}
             </button>
-            <p className="sx-mono mt-5 text-center text-[.66rem] text-white/30">Recruiter accounts only · sessions are signed and expire</p>
+            <button type="button" onClick={() => void sso()} disabled={ssoBusy} className="lx-btn-glass mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-full text-[.88rem] disabled:opacity-60">
+              {ssoBusy ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" /> : <KeyRound className="h-4 w-4" aria-hidden="true" />} Sign in with your institution
+            </button>
+            {ssoMsg && <p role="status" className="mt-3 text-center text-[.8rem] text-white/65">{ssoMsg}</p>}
+            <button type="button" onClick={() => setForgot(true)} className="mt-4 block w-full text-center text-[.8rem] text-white/60 underline-offset-4 hover:text-ivory hover:underline">Forgot your password?</button>
+            <p className="sx-mono mt-5 text-center text-[.66rem] text-white/55">Recruiter accounts only · sessions are signed and expire</p>
             {onEnterprise && (
               <button type="button" onClick={onEnterprise} className="group mt-8 flex w-full items-center gap-4 rounded-2xl border border-volt/25 bg-volt/[.04] p-4 text-left transition hover:border-volt/50">
                 <span className="grid h-10 w-10 flex-none place-items-center rounded-xl bg-volt/15 text-volt"><Building2 className="h-5 w-5" /></span>
@@ -110,6 +136,7 @@ export default function AdminLogin({ credentials, onChange, error, loading, onSu
               </button>
             )}
           </form>
+          )}
         </div>
       </div>
 

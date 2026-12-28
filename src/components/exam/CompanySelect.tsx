@@ -5,6 +5,7 @@ import { apiGet, apiPost } from '@/lib/api';
 import { useAuthProfile } from '@/hooks/useAuthProfile';
 import AppHeader, { HeaderButton } from '@/components/shell/AppHeader';
 import UpgradeDialog from '@/components/billing/UpgradeDialog';
+import VerifyEmailBanner from '@/components/auth/VerifyEmailBanner';
 import { billingApi, type ProStatus, type TrialStatus } from '@/lib/billing';
 import { ApiError } from '@/lib/api';
 import { Reveal, SpotlightCard } from '@/components/landing/motion';
@@ -218,6 +219,7 @@ const CompanySelect = ({ onSessionReady, onBack, onReports, onOpenReport }: Comp
         <HeaderButton onClick={onReports}>My reports</HeaderButton>
         <HeaderButton onClick={onBack}>Log out</HeaderButton>
       </AppHeader>
+      {profile && profile.emailVerified === false && <VerifyEmailBanner email={profile.email} />}
       <UpgradeDialog open={upgrade.open} reason={upgrade.reason} pro={pro} onClose={() => setUpgrade({ open: false })} onUpgraded={(p) => { setPro(p); void loadBilling(); }} />
 
       <main className="mx-auto max-w-[1120px] px-5 pt-16 sm:px-8 lg:pt-24">

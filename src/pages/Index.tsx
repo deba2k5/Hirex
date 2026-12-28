@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
+import AccountLinks from '@/components/auth/AccountLinks';
+import { accountLinkParams } from '@/lib/account';
 import RecruiterPortal from '@/components/RecruiterPortal';
 import AuthGate from '@/components/auth/AuthGate';
 import CandidateFlow from '@/components/exam/CandidateFlow';
@@ -18,6 +20,9 @@ const Index = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [showEnterprise, setShowEnterprise] = useState(false);
   const [enterpriseToken, setEnterpriseToken] = useState<string | null>(null);
+  // an emailed link (verify, reset) or the return from an institution's SSO
+  const [link, setLink] = useState(() => accountLinkParams());
+  const ssoSignedIn = useCallback(() => { setLink(null); setUserType('recruiter'); }, []);
 
   // Candidate identity/session lives in a JWT (localStorage) + the Express API's /auth/me.
   const { profile: candidateProfile, loading: authLoading, refreshProfile } = useAuthProfile();
@@ -68,6 +73,10 @@ const Index = () => {
       setUserType('recruiter');
     }
   };
+
+  if (link) {
+    return <AccountLinks link={link} onRecruiter={ssoSignedIn} onDone={() => { setLink(null); void refreshProfile(); }} />;
+  }
 
   // Candidate access is authenticated with the account credentials. Practice sections have no face check;
   // scheduled exams open only after one plus a recruiter's approval (exam/FaceCheckStep, FACE_GATE_SCHEDULED).

@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { ArrowLeft, Building2, Eye, EyeOff, GraduationCap, IdCard, KeyRound, Lock, Mail, ShieldCheck, User as UserIcon, Video, FileCheck2 } from 'lucide-react';
 import { apiPost, setToken } from '@/lib/api';
 import { BrandMark } from '@/components/landing/brand';
+import ForgotPassword from './ForgotPassword';
 
 interface AuthGateProps {
   onBack: () => void;
@@ -38,6 +39,7 @@ const AuthGate = ({ onBack, onAuthenticated }: AuthGateProps) => {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [forgot, setForgot] = useState(false);
 
   const isSignupValid =
     name.trim() &&
@@ -128,6 +130,7 @@ const AuthGate = ({ onBack, onAuthenticated }: AuthGateProps) => {
               ))}
             </div>
 
+            {forgot ? <div className="mt-7"><ForgotPassword initialEmail={email} onBack={() => setForgot(false)} /></div> : (
             <form
               className="mt-6 space-y-4"
               onSubmit={(e) => {
@@ -188,7 +191,8 @@ const AuthGate = ({ onBack, onAuthenticated }: AuthGateProps) => {
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
               </Field>
-              {mode === 'signup' && <p className="-mt-1 text-xs text-white/35">At least 6 characters.</p>}
+              {mode === 'signup' && <p className="-mt-1 text-xs text-white/55">At least 6 characters.</p>}
+              {mode === 'signin' && <button type="button" onClick={() => setForgot(true)} className="-mt-1 text-[.8rem] text-white/60 underline-offset-4 hover:text-ivory hover:underline">Forgot your password?</button>}
 
               <button
                 type="submit"
@@ -198,6 +202,7 @@ const AuthGate = ({ onBack, onAuthenticated }: AuthGateProps) => {
                 {isLoading ? 'Please wait…' : mode === 'signup' ? 'Create account' : 'Sign in'}
               </button>
             </form>
+            )}
           </div>
         </div>
       </div>
