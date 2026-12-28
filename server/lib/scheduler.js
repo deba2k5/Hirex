@@ -101,6 +101,7 @@ export function isAssigned(exam, userId, userOrgId = null) {
 /** Queue one email per recipient. Returns how many were newly queued (duplicates are skipped). */
 export async function enqueueExamMail(db, exam, kind, recipients, { version, minutesLeft } = {}) {
   await ensureMailIndexes(db);
+  recipients = recipients.filter((r) => !String(r.email ?? '').toLowerCase().endsWith('.invalid')); // demo and test addresses
   if (!recipients.length) return 0;
   const cfg = mailConfig();
   const view = mailView(exam);

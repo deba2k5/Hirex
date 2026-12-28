@@ -120,7 +120,7 @@ function publishProblems(exam, questions) {
 }
 
 /** questionBank rows for a paper. They live in their own round, so they never mix into practice sections. */
-async function storeQuestions(db, examId, questions) {
+export async function storeQuestions(db, examId, questions) {
   const general = await cached('company', 'general', 60_000, () => db.collection('companies').findOne({ slug: 'general', isActive: true }));
   if (!general) throw Object.assign(new Error('The general assessment company is not configured.'), { status: 503 });
   await db.collection('questionBank').deleteMany({ paperId: examId });

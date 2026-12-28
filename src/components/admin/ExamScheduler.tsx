@@ -5,6 +5,10 @@ import {
   FileText, FileUp, ListChecks, UserCheck, Loader, Mail, Pencil, Plus, Radio, RefreshCw, Search, Send, Shuffle, Sparkles, Trash2, Upload, Users, Wand2, X, XCircle,
 } from 'lucide-react';
 import { apiGet, apiPost } from '@/lib/api';
+import { templatesApi } from '@/lib/templates';
+import { Layers } from 'lucide-react';
+import TemplatesView from './TemplatesView';
+import GettingStarted from './GettingStarted';
 import { pdfToText } from '@/lib/pdfText';
 import {
   EXAM_TYPES, countdown, examsApi, fileToBase64, toLocalInput,
@@ -871,6 +875,7 @@ function ExamDetailView({ id, candidates, ReportView, onBack, onEdit, flash }: {
         </div>
         <div className="flex flex-wrap gap-2">
           {exam.status === 'draft' && <button onClick={() => void act('publish', () => examsApi.publish(exam.id), 'Published to candidates.')} disabled={!!busy} className="lx-btn-gold inline-flex h-10 items-center gap-2 rounded-full px-5 text-[.8rem] disabled:opacity-40">{busy === 'publish' ? <Loader className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} Publish</button>}
+          <button onClick={() => void act('template', () => templatesApi.fromExam(exam.id, `${exam.title} template`), 'Saved as a template. Find it under Templates.')} disabled={!!busy || !detail.questions.length} className="lx-btn-glass inline-flex h-10 items-center gap-2 rounded-full px-4 text-[.8rem] disabled:opacity-40"><Layers className="h-3.5 w-3.5" aria-hidden="true" /> Save as template</button>
           {exam.status !== 'cancelled' && exam.phase !== 'ended' && <button onClick={() => onEdit(detail)} className="lx-btn-glass inline-flex h-10 items-center gap-2 rounded-full px-4 text-[.8rem]"><Pencil className="h-3.5 w-3.5" /> Edit</button>}
           {exam.status === 'published' && exam.phase !== 'ended' && <button onClick={() => setSendOpen(true)} className="lx-btn-glass inline-flex h-10 items-center gap-2 rounded-full px-4 text-[.8rem]"><Mail className="h-3.5 w-3.5" /> Email now</button>}
           <button onClick={() => exportResults(detail)} disabled={!roster.length} className="lx-btn-glass inline-flex h-10 items-center gap-2 rounded-full px-4 text-[.8rem] disabled:opacity-40"><Download className="h-3.5 w-3.5" /> Results CSV</button>
@@ -997,7 +1002,7 @@ function ExamDetailView({ id, candidates, ReportView, onBack, onEdit, flash }: {
 
 // ------------------------------------------------------------------ list (root)
 
-type View = { kind: 'list' } | { kind: 'new' } | { kind: 'edit'; detail: ExamDetail } | { kind: 'detail'; id: string };
+type View = { kind: 'list' } | { kind: 'new' } | { kind: 'edit'; detail: ExamDetail } | { kind: 'detail'; id: string } | { kind: 'templates' };
 type ListFilter = 'all' | 'upcoming' | 'live' | 'draft' | 'ended' | 'cancelled';
 
 const ExamScheduler = ({ candidates, ReportView }: Props) => {
@@ -1077,6 +1082,9 @@ const ExamScheduler = ({ candidates, ReportView }: Props) => {
       </>
     );
   }
+  if (view.kind === 'templates') {
+    return <TemplatesView onBack={() => setView({ kind: 'list' })} onOpenExam={(id) => { flash('Draft exam created from the template. Review it, then publish.'); setView({ kind: 'detail', id }); }} />;
+  }
   if (view.kind === 'detail') {
     return (
       <>
@@ -1093,7 +1101,10 @@ const ExamScheduler = ({ candidates, ReportView }: Props) => {
           <p className="sx-eyebrow text-[.62rem] text-volt">Exam builder</p>
           <h2 className="mt-2 text-2xl leading-tight text-ivory">Turn any question paper into a timed, proctored exam.</h2>
           <p className="mt-2 max-w-lg text-[.85rem] text-white/50">Upload a PDF, DOCX or text paper. The AI extracts the questions and answers; you pick the date, time, duration and candidates. The mail agent emails the schedule and a reminder 30 minutes before.</p>
-          <button onClick={() => setView({ kind: 'new' })} className="lx-btn-gold mt-5 inline-flex h-11 items-center gap-2 rounded-full px-6 text-[.85rem]"><Upload className="h-4 w-4" /> New exam from a paper</button>
+          <div className="mt-5 flex flex-wrap gap-2">
+            <button onClick={() => setView({ kind: 'new' })} className="lx-btn-gold inline-flex h-11 items-center gap-2 rounded-full px-6 text-[.85rem]"><Upload className="h-4 w-4" /> New exam from a paper</button>
+            <button onClick={() => setView({ kind: 'templates' })} className="lx-btn-glass inline-flex h-11 items-center gap-2 rounded-full px-5 text-[.85rem]"><Layers className="h-4 w-4" aria-hidden="true" /> Templates</button>
+          </div>
         </div>
         <div className="rounded-2xl border border-white/[.08] bg-ink-900/70 p-6">
           <p className="sx-eyebrow text-[.62rem] text-white/40">Next exam</p>
@@ -1127,6 +1138,7 @@ const ExamScheduler = ({ candidates, ReportView }: Props) => {
           <Radio className="h-8 w-8 text-white/20" />
           <p className="mt-3 text-[.9rem] text-white/50">{filter === 'all' ? 'No exams yet.' : 'No exams in this view.'}</p>
           {filter === 'all' && <button onClick={() => setView({ kind: 'new' })} className="mt-4 inline-flex items-center gap-1.5 text-[.82rem] text-volt hover:underline"><Plus className="h-4 w-4" /> Create the first one</button>}
+          {filter === 'all' && <div className="mt-8 w-full max-w-2xl px-4"><GettingStarted /></div>}
         </div>
       ) : (
         <ul className="space-y-2.5">
