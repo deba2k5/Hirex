@@ -26,6 +26,12 @@ Deploy a new version with no downtime: `docker compose build api && docker compo
 Replicas fail their readiness check first, drain in-flight requests (up to 25 s), then exit; nginx retries idempotent
 requests on a healthy replica in the meantime.
 
+## Backups
+
+Back up the whole database, including the `snapshots` and `recordings` GridFS buckets, and practise restores
+every month. Cadence, encryption, the restore steps and the staging checklist are in
+[BACKUP_RESTORE.md](BACKUP_RESTORE.md). `npm run verify:restore` checks a restored copy.
+
 ## Capacity for 1,000 concurrent candidates
 
 Measured with `loadtest/candidates.mjs` (1,000 virtual candidates, 60 s, realistic think time):
