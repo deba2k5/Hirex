@@ -10,6 +10,8 @@ import companyRoutes from './routes/companies.js';
 import examRoutes from './routes/exam.js';
 import adminRoutes from './routes/admin.js';
 import codeRoutes from './routes/code.js';
+import { apiV1, integrationAdmin } from './routes/integrations.js';
+import { mcp } from './routes/mcp.js';
 import { adminExams, adminMail, candidateExams } from './routes/scheduledExams.js';
 import { billing, adminBilling } from './routes/billing.js';
 import { adminAnalytics, orgAnalytics } from './routes/analytics.js';
@@ -81,6 +83,9 @@ app.use('/api/admin/reviews', adminReviews);
 app.use('/api/reviews', candidateReviews);
 app.use('/api/admin', adminRoutes);
 app.use('/api/code', codeRoutes);
+app.use('/api/integrations', integrationAdmin);
+app.use('/api/v1', apiV1);
+app.use('/api/mcp', mcp);
 app.use('/api', (_req, res) => res.status(404).json({ error: 'not_found' }));
 
 // In the container the API also serves the built front end (nginx caches it in front).

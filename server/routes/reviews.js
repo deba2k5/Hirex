@@ -15,6 +15,7 @@ import {
 } from '../lib/review.js';
 import { enqueueRaw, portalUrl, tickInBackground } from '../lib/scheduler.js';
 import { log } from '../lib/logger.js';
+import { emitEvent } from '../lib/webhooks.js';
 
 const oid = (v) => (v && ObjectId.isValid(String(v)) && /^[a-f\d]{24}$/i.test(String(v)) ? new ObjectId(String(v)) : null);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -224,5 +225,10 @@ adminReviews.post('/:id/resolve', asyncHandler(async (req, res) => {
     after: { decision },
     note,
   });
+  const session = await db.collection('examSessions').findOne({ _id: request.sessionId }, { projection: { scheduledExamId: 1, scheduledPct: 1, overallPct: 1 } });
+  await emitEvent(db, request.orgId, 'review.completed', {
+    reviewRequestId: String(id), sessionId: String(request.sessionId), candidateId: String(request.userId), examId: session?.scheduledExamId ? String(session.scheduledExamId) : null,
+    decision, pct: session?.scheduledPct ?? session?.overallPct ?? null, resolvedAt: new Date(),
+  }, `review.completed:${id}`);
   res.json({ ok: true });
 }));
