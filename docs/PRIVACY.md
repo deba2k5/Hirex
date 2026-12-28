@@ -35,7 +35,9 @@ code itself, so it needs no separate consent; the editor says that edits are rec
 
 ## Export
 
-**Your data → Download my data** (`GET /api/privacy/export`) returns one JSON file with:
+**Your data → Download my data (PDF)** (`GET /api/privacy/export.pdf`) gives the records below as a readable
+PDF. Long code and chats are shortened there, and the face description and code edits are summarised.
+**Complete data (JSON)** (`GET /api/privacy/export`) is the full, machine-readable copy, with:
 
 - the account (without the password hash)
 - consent records and the face description

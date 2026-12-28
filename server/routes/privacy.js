@@ -7,6 +7,7 @@
 //   POST /api/privacy/delete          delete my account (password required), with a report of what was kept and why
 import express from 'express';
 import { ObjectId } from 'mongodb';
+import { exportPdf } from '../lib/exportPdf.js';
 import { getDb, getRecordingBucket, getSnapshotBucket } from '../db.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { asyncHandler } from '../lib/asyncHandler.js';
@@ -47,11 +48,10 @@ const strip = (doc, drop = []) => {
   return out;
 };
 
-me.get('/export', asyncHandler(async (req, res) => {
-  const db = await getDb();
-  const userId = new ObjectId(req.userId);
+/** Everything stored about one candidate, as the export returns it. Null when the account is gone. */
+async function exportBundle(db, userId) {
   const user = await db.collection('users').findOne({ _id: userId });
-  if (!user) return res.status(404).json({ error: 'not_found' });
+  if (!user) return null;
   const sessions = await db.collection('examSessions').find({ userId }).toArray();
   const sessionIds = sessions.map((s) => s._id);
   const bySession = (name, projection) => db.collection(name).find({ sessionId: { $in: sessionIds } }, projection ? { projection } : {}).toArray();
@@ -75,11 +75,7 @@ me.get('/export', asyncHandler(async (req, res) => {
   const snapshotIds = violations.map((v) => v.snapshotFileId).filter(Boolean);
   const snapshotFiles = snapshotIds.length ? await db.collection('snapshots.files').find({ _id: { $in: snapshotIds } }).project({ length: 1, uploadDate: 1 }).toArray() : [];
   const exportedAt = new Date();
-  res.set({
-    'Content-Disposition': `attachment; filename="hirex-my-data-${exportedAt.toISOString().slice(0, 10)}.json"`,
-    'Cache-Control': 'no-store',
-  });
-  res.json({
+  return {
     exportedAt,
     about: 'Everything Hirex stores about your account. Recordings and snapshots are listed with a download path; open it while signed in.',
     account: strip(user, ['passwordHash', 'appliedOrders']),
@@ -102,7 +98,36 @@ me.get('/export', asyncHandler(async (req, res) => {
       recordings: recordingFiles.map((f) => ({ id: String(f._id), name: f.filename, bytes: f.length, uploadedAt: f.uploadDate, contentType: f.contentType ?? null, download: `/api/privacy/files/recordings/${f._id}` })),
       snapshots: snapshotFiles.map((f) => ({ id: String(f._id), bytes: f.length, uploadedAt: f.uploadDate, download: `/api/privacy/files/snapshots/${f._id}` })),
     },
+  };
+}
+
+me.get('/export', asyncHandler(async (req, res) => {
+  const bundle = await exportBundle(await getDb(), new ObjectId(req.userId));
+  if (!bundle) return res.status(404).json({ error: 'not_found' });
+  res.set({
+    'Content-Disposition': `attachment; filename="hirex-my-data-${bundle.exportedAt.toISOString().slice(0, 10)}.json"`,
+    'Cache-Control': 'no-store',
   });
+  res.json(bundle);
+}));
+
+// The same data as a readable PDF. The JSON stays the complete, machine-readable copy.
+me.get('/export.pdf', asyncHandler(async (req, res) => {
+  const db = await getDb();
+  const bundle = await exportBundle(db, new ObjectId(req.userId));
+  if (!bundle) return res.status(404).json({ error: 'not_found' });
+  const questionIds = [...new Set([...bundle.answers, ...bundle.codeSubmissions, ...bundle.voiceAnswers].map((r) => r.questionId).filter(Boolean).map(String))];
+  const questions = questionIds.length
+    ? await db.collection('questionBank').find({ _id: { $in: questionIds.map((id) => new ObjectId(id)) } }).project({ prompt: 1, round: 1, category: 1 }).toArray()
+    : [];
+  const pdf = await exportPdf(bundle, { questions: new Map(questions.map((q) => [String(q._id), q])) });
+  res.set({
+    'Content-Type': 'application/pdf',
+    'Content-Disposition': `attachment; filename="hirex-my-data-${bundle.exportedAt.toISOString().slice(0, 10)}.pdf"`,
+    'Content-Length': String(pdf.length),
+    'Cache-Control': 'no-store',
+  });
+  res.end(pdf);
 }));
 
 me.get('/files/:bucket/:id', asyncHandler(async (req, res) => {
