@@ -59,37 +59,37 @@ export default function FlagList({ flags, sessionId, mode, compact = false, onCh
   return (
     <div>
       {mode === 'recruiter' && (
-        <p className="mb-2 text-[.72rem] text-white/45">{counting} of {list.length} flag{list.length === 1 ? '' : 's'} count · dismissed flags stay on record</p>
+        <p className="mb-2 text-[.72rem] text-ink/60">{counting} of {list.length} flag{list.length === 1 ? '' : 's'} count · dismissed flags stay on record</p>
       )}
-      <ul className={compact ? 'space-y-2' : 'divide-y divide-white/10'}>
+      <ul className={compact ? 'space-y-2' : 'divide-y divide-ink/[.12]'}>
         {list.map((f) => {
           const dismissed = f.review?.status === 'dismissed';
           const editing = open === f.id;
           return (
             <li key={f.id} className={`${compact ? '' : 'py-3'} ${small}`}>
               <div className="flex items-start gap-2">
-                <ShieldAlert className={`mt-0.5 h-4 w-4 shrink-0 ${dismissed ? 'text-white/30' : f.severity === 'critical' || f.severity === 'high' ? 'text-signal-red' : 'text-signal-amber'}`} aria-hidden="true" />
+                <ShieldAlert className={`mt-0.5 h-4 w-4 shrink-0 ${dismissed ? 'text-ink/45' : f.severity === 'critical' || f.severity === 'high' ? 'text-signal-red' : 'text-signal-amber'}`} aria-hidden="true" />
                 <div className="min-w-0 flex-1">
-                  <p className={dismissed ? 'text-white/40 line-through' : 'text-white/75'}>
+                  <p className={dismissed ? 'text-ink/55 line-through' : 'text-ink/80'}>
                     <span className="font-medium">{label(f.type)}</span>{f.message ? ` · ${f.message}` : ''}
                   </p>
                   {f.explanation && (
-                    <p className="mt-1 flex gap-1.5 text-white/60"><MessageSquareText className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" /><span><span className="text-white/40">{mode === 'candidate' ? 'Your explanation: ' : 'Candidate says: '}</span>{f.explanation.text}</span></p>
+                    <p className="mt-1 flex gap-1.5 text-ink/70"><MessageSquareText className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" /><span><span className="text-ink/55">{mode === 'candidate' ? 'Your explanation: ' : 'Candidate says: '}</span>{f.explanation.text}</span></p>
                   )}
                   {f.review && (
-                    <p className={`mt-1 flex gap-1.5 ${dismissed ? 'text-volt/80' : 'text-signal-red/90'}`}>
+                    <p className={`mt-1 flex gap-1.5 ${dismissed ? 'text-brand/80' : 'text-signal-red/90'}`}>
                       {dismissed ? <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" /> : <XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
                       <span>{dismissed ? 'Dismissed by the recruiter' : 'Confirmed by the recruiter'}{f.review.note ? `: ${f.review.note}` : ''}</span>
                     </p>
                   )}
 
                   {!editing && mode === 'candidate' && !f.review && (
-                    <button onClick={() => { setOpen(f.id); setText(f.explanation?.text ?? ''); setError(''); }} className="mt-1.5 text-[.78rem] text-white/55 underline-offset-4 hover:text-ivory hover:underline">
+                    <button onClick={() => { setOpen(f.id); setText(f.explanation?.text ?? ''); setError(''); }} className="mt-1.5 text-[.78rem] text-ink/65 underline-offset-4 hover:text-ink hover:underline">
                       {f.explanation ? 'Edit your explanation' : 'Explain this'}
                     </button>
                   )}
                   {!editing && mode === 'recruiter' && (
-                    <button onClick={() => { setOpen(f.id); setText(f.review?.note ?? ''); setError(''); }} className="mt-1.5 text-[.75rem] text-white/55 underline-offset-4 hover:text-ivory hover:underline">
+                    <button onClick={() => { setOpen(f.id); setText(f.review?.note ?? ''); setError(''); }} className="mt-1.5 text-[.75rem] text-ink/65 underline-offset-4 hover:text-ink hover:underline">
                       {f.review ? 'Change decision' : 'Review this flag'}
                     </button>
                   )}
@@ -104,19 +104,19 @@ export default function FlagList({ flags, sessionId, mode, compact = false, onCh
                         rows={3}
                         onChange={(e) => setText(e.target.value)}
                         placeholder={mode === 'candidate' ? 'What happened? For example: a family member walked into the room.' : 'Reason (required to dismiss)'}
-                        className="w-full rounded-xl border border-white/10 bg-ink-950 px-3 py-2 text-[.85rem] text-ivory outline-none focus:border-volt/50"
+                        className="w-full rounded-xl border border-ink/[.12] bg-white px-3 py-2 text-[.85rem] text-ink outline-none focus:border-brand/50"
                       />
-                      {error && <p role="alert" className="text-[.78rem] text-red-200">{error}</p>}
+                      {error && <p role="alert" className="text-[.78rem] text-red-800">{error}</p>}
                       <div className="flex flex-wrap gap-2">
                         {mode === 'candidate' ? (
                           <button disabled={busy || !text.trim()} onClick={() => void explain(f)} className="lx-btn-gold h-8 rounded-full px-4 text-[.78rem] disabled:opacity-40">Send explanation</button>
                         ) : (
                           <>
                             <button disabled={busy} onClick={() => void review(f, 'confirmed')} className="h-8 rounded-full border border-signal-red/40 px-4 text-[.78rem] text-signal-red hover:bg-signal-red/10 disabled:opacity-40">Confirm flag</button>
-                            <button disabled={busy || !text.trim()} onClick={() => void review(f, 'dismissed')} className="h-8 rounded-full border border-volt/40 px-4 text-[.78rem] text-volt hover:bg-volt/10 disabled:opacity-40">Dismiss flag</button>
+                            <button disabled={busy || !text.trim()} onClick={() => void review(f, 'dismissed')} className="h-8 rounded-full border border-brand/40 px-4 text-[.78rem] text-brand hover:bg-brand/10 disabled:opacity-40">Dismiss flag</button>
                           </>
                         )}
-                        <button onClick={() => setOpen(null)} className="h-8 px-3 text-[.78rem] text-white/50 hover:text-ivory">Cancel</button>
+                        <button onClick={() => setOpen(null)} className="h-8 px-3 text-[.78rem] text-ink/65 hover:text-ink">Cancel</button>
                       </div>
                     </div>
                   )}

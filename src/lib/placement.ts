@@ -87,10 +87,10 @@ export const drivesApi = {
 };
 
 export const DRIVE_STATUS: Record<DriveStatus, { label: string; tone: string }> = {
-  shortlisted: { label: 'Shortlisted', tone: 'border-volt/40 bg-volt/10 text-volt' },
+  shortlisted: { label: 'Shortlisted', tone: 'border-brand/40 bg-brand/10 text-brand' },
   pending: { label: 'Pending', tone: 'border-signal-amber/40 bg-signal-amber/10 text-signal-amber' },
-  not_shortlisted: { label: 'Not shortlisted', tone: 'border-white/15 bg-white/[.04] text-white/55' },
-  not_joined: { label: 'Not joined', tone: 'border-white/10 bg-transparent text-white/40' },
+  not_shortlisted: { label: 'Not shortlisted', tone: 'border-ink/[.16] bg-paper-50 text-ink/65' },
+  not_joined: { label: 'Not joined', tone: 'border-ink/[.12] bg-transparent text-ink/55' },
 };
 
 /** The drive's candidates as CSV: stage scores, status and any recruiter decision. */

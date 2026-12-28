@@ -27,9 +27,9 @@ export const codeChecksApi = {
 };
 
 export const MATCH: Record<MatchLevel, { label: string; tone: string }> = {
-  high: { label: 'High', tone: 'border-signal-red/40 bg-signal-red/10 text-red-200' },
+  high: { label: 'High', tone: 'border-signal-red/40 bg-signal-red/10 text-red-800' },
   medium: { label: 'Medium', tone: 'border-signal-amber/40 bg-signal-amber/10 text-signal-amber' },
-  low: { label: 'Low', tone: 'border-white/15 bg-white/[.04] text-white/55' },
+  low: { label: 'Low', tone: 'border-ink/[.16] bg-paper-50 text-ink/65' },
 };
 
 export interface RecordingTotals { activeMs: number; typed: number; pasted: number; pastedPct: number; pastes: number; largestPaste: number }

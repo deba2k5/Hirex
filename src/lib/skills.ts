@@ -27,9 +27,9 @@ export const skillsApi = {
 };
 
 export const LEVEL: Record<SkillLevel, { label: string; tone: string }> = {
-  strong: { label: 'Strong', tone: 'border-volt/40 bg-volt/10 text-volt' },
+  strong: { label: 'Strong', tone: 'border-brand/40 bg-brand/10 text-brand' },
   developing: { label: 'Developing', tone: 'border-signal-amber/40 bg-signal-amber/10 text-signal-amber' },
-  gap: { label: 'Gap', tone: 'border-signal-red/40 bg-signal-red/10 text-red-200' },
+  gap: { label: 'Gap', tone: 'border-signal-red/40 bg-signal-red/10 text-red-800' },
 };
 export const SECTION_TITLE: Record<string, string> = {
   english: 'English', aptitude: 'Aptitude', ai_technical: 'AI & Technical', coding1: 'Coding I', coding2: 'Coding II', technical_interview: 'Technical interview', scheduled: 'Scheduled exams',

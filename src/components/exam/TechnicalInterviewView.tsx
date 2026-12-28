@@ -26,12 +26,12 @@ function SelfView({ stream, level, listening }: { stream?: MediaStream | null; l
     if (ref.current && stream) ref.current.srcObject = stream;
   }, [stream]);
   return (
-    <div className={`relative m-3 aspect-[16/9] overflow-hidden rounded-2xl border bg-black transition-colors ${listening ? 'border-volt/70' : 'border-white/10'}`}>
-      {stream ? <video ref={ref} autoPlay muted playsInline className="h-full w-full scale-x-[-1] object-cover" /> : <div className="grid h-full place-items-center text-sm text-white/40">Camera</div>}
-      <div className="absolute inset-x-2 bottom-2 flex items-center justify-between rounded-full bg-black/60 px-3 py-1 backdrop-blur">
-        <span className="text-xs text-ivory">You</span>
+    <div className={`relative m-3 aspect-[16/9] overflow-hidden rounded-xl border bg-[#0c2274] transition-colors ${listening ? 'border-brand/70' : 'border-ink/[.12]'}`}>
+      {stream ? <video ref={ref} autoPlay muted playsInline className="h-full w-full scale-x-[-1] object-cover" /> : <div className="grid h-full place-items-center text-sm text-white/60">Camera</div>}
+      <div className="absolute inset-x-2 bottom-2 flex items-center justify-between rounded-full bg-black/45 px-3 py-1 backdrop-blur">
+        <span className="text-xs text-white">You</span>
         <span className="flex h-3 items-end gap-[2px]">
-          {[0.6, 1, 0.75, 0.9].map((k, i) => <span key={i} className={`w-[3px] rounded-full ${listening ? 'bg-volt' : 'bg-white/30'}`} style={{ height: `${listening ? Math.max(20, Math.min(100, level * 160 * k)) : 20}%` }} />)}
+          {[0.6, 1, 0.75, 0.9].map((k, i) => <span key={i} className={`w-[3px] rounded-full ${listening ? 'bg-white' : 'bg-white/35'}`} style={{ height: `${listening ? Math.max(20, Math.min(100, level * 160 * k)) : 20}%` }} />)}
         </span>
       </div>
     </div>
@@ -64,23 +64,25 @@ const PLAN_PREVIEW = [
   ['hr', 'HR', 'Teamwork, growth, closing'],
 ] as const;
 
-const fmt = (s: number) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.max(0, s) % 60).padStart(2, '0')}`;
+const fmt = (s: number) => {
+  const t = Math.max(0, Math.floor(s));
+  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+};
 /** Ava in a framed portrait card that always fits the screen, with a ring that reacts to her voice. */
 function AvaPortrait({ energy, mode, size = 'stage', children }: { energy: React.ComponentProps<typeof AvaAvatar>['energy']; mode: React.ComponentProps<typeof AvaAvatar>['mode']; size?: 'stage' | 'setup'; children?: React.ReactNode }) {
-  const ring = mode === 'speaking' ? 'ring-volt/70 shadow-[0_0_60px_-8px_rgba(200,255,46,.45)]' : mode === 'listening' ? 'ring-signal-blue/60 shadow-[0_0_50px_-10px_rgba(80,160,255,.4)]' : mode === 'thinking' ? 'ring-white/25' : 'ring-white/10';
+  const ring = mode === 'speaking' ? 'ring-brand shadow-[0_0_60px_-8px_rgba(27,72,232,.55)]' : mode === 'listening' ? 'ring-[#7ea0ff] shadow-[0_0_50px_-10px_rgba(126,160,255,.5)]' : mode === 'thinking' ? 'ring-white/40' : 'ring-white/20';
   return (
-    <div className={`relative mx-auto aspect-[4/5] shrink-0 ${size === 'stage' ? 'h-[clamp(200px,42vh,400px)]' : 'w-full max-w-[300px]'}`}>
-      {mode === 'speaking' && <span className="pointer-events-none absolute -inset-3 animate-pulse rounded-[2rem] bg-volt/[.06] blur-xl" />}
-      <div className={`relative h-full w-full overflow-hidden rounded-[1.6rem] bg-ink-900 ring-2 transition-all duration-500 ${ring}`}>
+    <div className={`relative mx-auto aspect-[3/4] shrink-0 ${size === 'stage' ? 'h-[clamp(200px,42vh,400px)]' : 'w-full max-w-[300px]'}`}>
+      {mode === 'speaking' && <span className="pointer-events-none absolute -inset-3 animate-pulse rounded-3xl bg-brand/25 blur-xl" />}
+      <div className={`relative h-full w-full overflow-hidden rounded-3xl bg-[#0c2274] ring-2 transition-all duration-500 ${ring}`}>
         <AvaAvatar energy={energy} mode={mode} className="absolute inset-0 h-full w-full" />
-        <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 bg-gradient-to-t from-black/85 via-black/40 to-transparent px-4 pb-3 pt-10">
-          <div>
-            <p className="text-[.95rem] font-semibold leading-none text-ivory">Ava</p>
-            <p className="sx-mono mt-1 text-[.55rem] uppercase tracking-[.16em] text-white/55">Hirex AI interviewer</p>
-          </div>
-          <span className="flex h-4 items-end gap-[3px]" aria-hidden>
+        {/* a small label rather than a band, so the whole photo stays visible; it also says plainly that Ava is an AI */}
+        <div className="absolute left-2.5 top-2.5 flex items-center gap-2 rounded-full bg-[#081a5c]/75 px-3 py-1.5 backdrop-blur">
+          <span className="text-[.8rem] font-semibold leading-none text-white">Ava</span>
+          <span className="sx-mono text-[.52rem] uppercase tracking-[.14em] text-white/75">AI interviewer</span>
+          <span className="flex h-3 items-end gap-[2px]" aria-hidden>
             {[0, 1, 2, 3].map((i) => (
-              <span key={i} className={`w-[3px] rounded-full ${mode === 'speaking' ? 'animate-pulse bg-volt' : 'bg-white/25'}`} style={{ height: mode === 'speaking' ? `${[60, 100, 75, 45][i]}%` : '30%', animationDelay: `${i * 120}ms` }} />
+              <span key={i} className={`w-[2px] rounded-full ${mode === 'speaking' ? 'animate-pulse bg-white' : 'bg-white/40'}`} style={{ height: mode === 'speaking' ? `${[60, 100, 75, 45][i]}%` : '35%', animationDelay: `${i * 120}ms` }} />
             ))}
           </span>
         </div>
@@ -98,7 +100,7 @@ function Waveform({ level, active, bars = 28 }: { level: number; active: boolean
       {Array.from({ length: bars }, (_, i) => {
         const shape = 0.35 + 0.65 * Math.abs(Math.sin(i * 1.7 + level * 9));
         const h = active ? Math.max(0.08, Math.min(1, level * 1.6 * shape + 0.06)) : 0.08;
-        return <span key={i} className={`w-[3px] rounded-full transition-[height] duration-100 ${active ? 'bg-volt' : 'bg-white/20'}`} style={{ height: `${h * 100}%` }} />;
+        return <span key={i} className={`w-[3px] rounded-full transition-[height] duration-100 ${active ? 'bg-brand' : 'bg-ink/15'}`} style={{ height: `${h * 100}%` }} />;
       })}
     </div>
   );
@@ -382,20 +384,20 @@ const TechnicalInterviewView = ({ sessionId, onQuestionsUpdate, onSubmit, camera
       <div className="hirex-app-shell min-h-screen px-5 py-10 sm:px-8">
         <div className="mx-auto grid max-w-6xl items-start gap-8 lg:grid-cols-[minmax(0,.85fr)_minmax(0,1.15fr)]">
           {/* Ava */}
-          <div className="relative overflow-hidden rounded-[1.8rem] border border-white/10 bg-gradient-to-b from-ink-900 to-ink-950 p-6 lg:sticky lg:top-10">
-            <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_0%,rgba(200,255,46,.08),transparent_60%)]" />
+          <div className="mw-stage-panel relative overflow-hidden rounded-2xl p-6 lg:sticky lg:top-10">
+            <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_0%,rgba(126,160,255,.28),transparent_60%)]" />
             <div className="relative mb-5 flex items-center justify-between">
-              <span className="text-lg font-bold tracking-[-0.03em] text-ivory">Hire<span className="text-volt">x</span></span>
-              <span className="sx-mono rounded-full border border-white/10 px-2.5 py-1 text-[.55rem] uppercase tracking-[.16em] text-white/50">Voice interview</span>
+              <span className="text-lg font-semibold tracking-[-0.02em] text-white">Hirex</span>
+              <span className="sx-mono rounded-full border border-white/20 bg-white/10 px-2.5 py-1 text-[.55rem] uppercase tracking-[.16em] text-white/80">Voice interview</span>
             </div>
             <AvaPortrait energy={voice.energy} mode={voice.speaking ? 'speaking' : 'idle'} size="setup" />
             <div className="relative mt-6 text-center">
-              <p className="sx-eyebrow text-volt">Your interviewer</p>
-              <p className="mt-2 text-3xl font-semibold tracking-[-0.04em] text-ivory">Meet <em>Ava.</em></p>
-              <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-white/60">She reads your CV, asks one question at a time out loud, listens to your spoken answers and follows up on what you say.</p>
+              <p className="sx-eyebrow text-white/70">Your interviewer</p>
+              <p className="font-display mt-2 text-[2.4rem] font-light leading-none tracking-[-0.02em] text-white">Meet <em>Ava</em></p>
+              <p className="mx-auto mt-3 max-w-sm text-sm leading-6 text-white/75">She reads your CV, asks one question at a time out loud, listens to your spoken answers and follows up on what you say.</p>
               <button
                 onClick={() => (voice.speaking ? stopSpeaking() : speak(`Hi${profile?.name ? ` ${profile.name.split(' ')[0]}` : ''}, I'm Ava. When you're ready, we'll start with a quick introduction, then go through your projects, a coding problem and some core computer science questions.`))}
-                className="lx-btn-glass mt-4 inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs"
+                className="mt-5 inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-medium text-[#12319e] transition hover:bg-white/90"
               >
                 {voice.speaking ? <MicOff className="h-3.5 w-3.5" /> : <Sparkles className="h-3.5 w-3.5" />} {voice.speaking ? 'Stop' : 'Hear Ava'}
               </button>
@@ -405,64 +407,64 @@ const TechnicalInterviewView = ({ sessionId, onQuestionsUpdate, onSubmit, camera
           {/* steps */}
           <div>
             <div className="flex items-center justify-between gap-4">
-              <p className="sx-eyebrow text-volt">Technical interview · 20 minutes</p>
-              {onExit && <button onClick={onExit} className="text-xs text-white/45 underline-offset-4 hover:text-ivory hover:underline">Leave for now</button>}
+              <p className="mw-chip"><i><Mic /></i>Technical interview · 20 minutes</p>
+              {onExit && <button onClick={onExit} className="text-xs text-ink/60 underline-offset-4 hover:text-ink hover:underline">Leave for now</button>}
             </div>
-            <h1 className="mt-3 text-[clamp(2.4rem,5vw,4.2rem)] font-semibold leading-[.95] tracking-[-0.045em] text-ivory">A real interview, <em>out loud.</em></h1>
-            <p className="mt-4 max-w-xl text-white/55">Upload your CV, check your mic, then talk. Each answer shapes the next question.</p>
+            <h1 className="mt-3 text-[clamp(2.4rem,5vw,4rem)] font-light leading-[1] tracking-[-0.03em] text-ink">A real interview, <em>out loud</em></h1>
+            <p className="mt-4 max-w-xl text-ink/65">Upload your CV, check your mic, then talk. Each answer shapes the next question.</p>
 
             {/* 1 CV */}
-            <section className="mt-8 rounded-[1.4rem] border border-white/10 bg-ink-900/70 p-6">
-              <div className="flex items-center gap-3"><span className="sx-mono text-xs text-volt">01</span><h2 className="text-lg font-semibold text-ivory">Your CV</h2>{cvName && <Check className="ml-auto h-4 w-4 text-volt" />}</div>
-              <label className={`mt-4 flex cursor-pointer items-center gap-4 rounded-2xl border border-dashed px-5 py-5 transition ${parsing ? 'border-volt/50 bg-volt/[.05]' : 'border-white/15 hover:border-volt/50 hover:bg-white/[.03]'}`}>
-                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-white/10 bg-white/[.04]">
-                  {parsing ? <Loader2 className="h-5 w-5 animate-spin text-volt" /> : <Upload className="h-5 w-5 text-volt" />}
+            <section className="mt-8 rounded-xl border border-[#e4e4ea] bg-white p-6">
+              <div className="flex items-center gap-3"><span className="sx-mono text-xs text-brand">01</span><h2 className="text-lg font-semibold text-ink">Your CV</h2>{cvName && <Check className="ml-auto h-4 w-4 text-brand" />}</div>
+              <label className={`mt-4 flex cursor-pointer items-center gap-4 rounded-2xl border border-dashed px-5 py-5 transition ${parsing ? 'border-brand/50 bg-brand/[.05]' : 'border-ink/[.16] hover:border-brand/50 hover:bg-ink/[.04]'}`}>
+                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-ink/[.12] bg-paper-50">
+                  {parsing ? <Loader2 className="h-5 w-5 animate-spin text-brand" /> : <Upload className="h-5 w-5 text-brand" />}
                 </span>
                 <span>
-                  <span className="block text-sm font-medium text-ivory">{parsing ? 'Reading your CV…' : cvName ? `${cvName} · upload a different file` : 'Upload your CV'}</span>
-                  <span className="block text-xs text-white/45">PDF, DOCX or TXT · up to 3 MB</span>
+                  <span className="block text-sm font-medium text-ink">{parsing ? 'Reading your CV…' : cvName ? `${cvName} · upload a different file` : 'Upload your CV'}</span>
+                  <span className="block text-xs text-ink/60">PDF, DOCX or TXT · up to 3 MB</span>
                 </span>
                 <input type="file" className="sr-only" disabled={parsing} accept=".pdf,.docx,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void uploadCv(f); }} />
               </label>
               {cvError && <p role="alert" className="mt-3 text-sm text-signal-red">{cvError}</p>}
               {profile && !parsing && (
-                <div className="mt-4 rounded-2xl border border-white/10 bg-white/[.02] p-4">
+                <div className="mt-4 rounded-2xl border border-ink/[.12] bg-white p-4">
                   <div className="flex flex-wrap items-center gap-2">
-                    <p className="font-medium text-ivory">{profile.name || cvName}</p>
-                    {profile.headline && <p className="text-sm text-white/50">· {profile.headline}</p>}
-                    {aiParsed && <span className="sx-mono ml-auto rounded-full border border-volt/30 bg-volt/10 px-2 py-0.5 text-[.58rem] uppercase tracking-[.14em] text-volt">gpt-oss-120b</span>}
+                    <p className="font-medium text-ink">{profile.name || cvName}</p>
+                    {profile.headline && <p className="text-sm text-ink/65">· {profile.headline}</p>}
+                    {aiParsed && <span className="sx-mono ml-auto rounded-full border border-brand/30 bg-brand/10 px-2 py-0.5 text-[.58rem] uppercase tracking-[.14em] text-brand">gpt-oss-120b</span>}
                   </div>
-                  {!!profile.projects?.length && <p className="mt-2 text-sm text-white/60"><FileText className="mr-1.5 inline h-3.5 w-3.5 text-volt" />Projects: {profile.projects.slice(0, 4).map((p) => p.name).join(' · ')}</p>}
+                  {!!profile.projects?.length && <p className="mt-2 text-sm text-ink/70"><FileText className="mr-1.5 inline h-3.5 w-3.5 text-brand" />Projects: {profile.projects.slice(0, 4).map((p) => p.name).join(' · ')}</p>}
                   {!!profile.skills?.length && (
-                    <div className="mt-3 flex flex-wrap gap-1.5">{profile.skills.slice(0, 14).map((s) => <span key={s} className="rounded-full border border-white/10 px-2.5 py-0.5 text-xs text-white/65">{s}</span>)}</div>
+                    <div className="mt-3 flex flex-wrap gap-1.5">{profile.skills.slice(0, 14).map((s) => <span key={s} className="rounded-full border border-ink/[.12] px-2.5 py-0.5 text-xs text-ink/75">{s}</span>)}</div>
                   )}
                 </div>
               )}
             </section>
 
             {/* 2 mic */}
-            <section className="mt-4 rounded-[1.4rem] border border-white/10 bg-ink-900/70 p-6">
-              <div className="flex items-center gap-3"><span className="sx-mono text-xs text-volt">02</span><h2 className="text-lg font-semibold text-ivory">Microphone</h2>{micOk && <Check className="ml-auto h-4 w-4 text-volt" />}</div>
+            <section className="mt-4 rounded-xl border border-[#e4e4ea] bg-white p-6">
+              <div className="flex items-center gap-3"><span className="sx-mono text-xs text-brand">02</span><h2 className="text-lg font-semibold text-ink">Microphone</h2>{micOk && <Check className="ml-auto h-4 w-4 text-brand" />}</div>
               <div className="mt-4 flex flex-wrap items-center gap-4">
                 <button onClick={testMic} disabled={micTesting} className="lx-btn-glass inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm disabled:opacity-60">
                   <Mic className="h-4 w-4" />{micTesting ? 'Say something…' : 'Test microphone'}
                 </button>
                 <Waveform level={voice.level} active={micTesting} bars={22} />
-                {micOk === true && <span className="text-sm text-volt">Sounds good</span>}
+                {micOk === true && <span className="text-sm text-brand">Sounds good</span>}
                 {micOk === false && <span className="text-sm text-signal-amber">No voice detected — check your mic, or type your answers.</span>}
               </div>
             </section>
 
             {/* 3 plan */}
-            <section className="mt-4 rounded-[1.4rem] border border-white/10 bg-ink-900/70 p-6">
-              <div className="flex items-center gap-3"><span className="sx-mono text-xs text-volt">03</span><h2 className="text-lg font-semibold text-ivory">What to expect</h2></div>
+            <section className="mt-4 rounded-xl border border-[#e4e4ea] bg-white p-6">
+              <div className="flex items-center gap-3"><span className="sx-mono text-xs text-brand">03</span><h2 className="text-lg font-semibold text-ink">What to expect</h2></div>
               <ol className="mt-4 grid gap-x-6 gap-y-3 sm:grid-cols-2">
                 {PLAN_PREVIEW.map(([key, label, hint], i) => (
                   <li key={key} className="flex gap-3">
-                    <span className="sx-mono w-5 pt-0.5 text-[.68rem] text-white/30">{String(i + 1).padStart(2, '0')}</span>
+                    <span className="sx-mono w-5 pt-0.5 text-[.68rem] text-ink/45">{String(i + 1).padStart(2, '0')}</span>
                     <span>
-                      <span className="block text-sm text-ivory">{label} <span className="sx-mono text-[.62rem] text-white/35">~{STAGE_MINUTES[key]}m</span></span>
-                      <span className="block text-xs text-white/45">{hint}</span>
+                      <span className="block text-sm text-ink">{label} <span className="sx-mono text-[.62rem] text-ink/55">~{STAGE_MINUTES[key]}m</span></span>
+                      <span className="block text-xs text-ink/60">{hint}</span>
                     </span>
                   </li>
                 ))}
@@ -475,7 +477,7 @@ const TechnicalInterviewView = ({ sessionId, onQuestionsUpdate, onSubmit, camera
                 <span className="relative inline-flex items-center gap-2">{phase === 'starting' ? <Loader2 className="h-4 w-4 animate-spin" /> : null}Start interview <ArrowRight className="h-4 w-4" /></span>
               </button>
               {!cvName && (
-                <button onClick={begin} disabled={parsing || phase === 'starting'} className="text-sm text-white/45 underline-offset-4 hover:text-ivory hover:underline">
+                <button onClick={begin} disabled={parsing || phase === 'starting'} className="text-sm text-ink/60 underline-offset-4 hover:text-ink hover:underline">
                   Continue without a CV
                 </button>
               )}
@@ -496,12 +498,13 @@ const TechnicalInterviewView = ({ sessionId, onQuestionsUpdate, onSubmit, camera
   const spoken = caption.slice(0, voice.speaking ? voice.spokenChars : caption.length);
   const unspoken = voice.speaking ? caption.slice(voice.spokenChars) : '';
 
-  const statusDot = (
+  const dot = (onDark = false) => (
     <span className="relative flex h-2 w-2">
-      {(voice.speaking || voice.listening) && <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-volt opacity-70" />}
-      <span className={`relative inline-flex h-2 w-2 rounded-full ${phase === 'processing' ? 'bg-signal-amber' : 'bg-volt'}`} />
+      {(voice.speaking || voice.listening) && <span className={`absolute inline-flex h-full w-full animate-ping rounded-full opacity-70 ${onDark ? 'bg-white' : 'bg-brand'}`} />}
+      <span className={`relative inline-flex h-2 w-2 rounded-full ${phase === 'processing' ? 'bg-signal-amber-fill' : onDark ? 'bg-[#b9c8ff]' : 'bg-brand'}`} />
     </span>
   );
+  const statusDot = dot();
 
   const controls = (
     <div className="flex flex-wrap items-center justify-center gap-3">
@@ -511,24 +514,24 @@ const TechnicalInterviewView = ({ sessionId, onQuestionsUpdate, onSubmit, camera
           void speak([q.ack, q.prompt].filter(Boolean).join(' ')).then(() => {
             if (phaseRef.current === 'answering' && q.mode === 'voice' && prefs.current.autoListen && !prefs.current.typeMode) void answerByVoice(true);
           });
-        }} disabled={phase === 'processing' || voice.speaking} title="Repeat the question" className="grid h-11 w-11 place-items-center rounded-full border border-white/15 text-white/70 transition hover:border-white/40 hover:text-ivory disabled:opacity-30">
+        }} disabled={phase === 'processing' || voice.speaking} title="Repeat the question" className="grid h-11 w-11 place-items-center rounded-full border border-ink/[.16] text-ink/75 transition hover:border-ink/35 hover:text-ink disabled:opacity-30">
         <RotateCcw className="h-4 w-4" />
       </button>
       {!coding && !typeMode && (
         <button
           onClick={() => (voice.listening ? stopListening() : answerByVoice(false))}
           disabled={phase !== 'answering'}
-          className={`group relative grid h-16 w-16 place-items-center rounded-full transition disabled:opacity-35 ${voice.listening ? 'bg-volt text-ink-950' : 'bg-ivory text-ink-950 hover:bg-volt'}`}
+          className={`group relative grid h-16 w-16 place-items-center rounded-full transition disabled:opacity-35 ${voice.listening ? 'bg-brand text-white' : 'bg-ink text-white hover:bg-brand'}`}
           aria-label={voice.listening ? 'Done answering' : 'Answer by voice'}
         >
-          {voice.listening && <span className="absolute inset-0 animate-ping rounded-full bg-volt/40" />}
+          {voice.listening && <span className="absolute inset-0 animate-ping rounded-full bg-brand/40" />}
           {voice.listening ? <Send className="relative h-5 w-5" /> : <Mic className="relative h-6 w-6" />}
         </button>
       )}
-      <button onClick={() => { cancelListening(); setTypeMode((v) => !v); }} disabled={coding} title="Type instead" className={`grid h-11 w-11 place-items-center rounded-full border transition disabled:opacity-30 ${typeMode ? 'border-volt bg-volt/10 text-volt' : 'border-white/15 text-white/70 hover:border-white/40 hover:text-ivory'}`}>
+      <button onClick={() => { cancelListening(); setTypeMode((v) => !v); }} disabled={coding} title="Type instead" className={`grid h-11 w-11 place-items-center rounded-full border transition disabled:opacity-30 ${typeMode ? 'border-brand bg-brand/10 text-brand' : 'border-ink/[.16] text-ink/75 hover:border-ink/35 hover:text-ink'}`}>
         <Keyboard className="h-4 w-4" />
       </button>
-      <button onClick={() => { cancelListening(); void submitAnswer({ text: '' }); }} disabled={phase !== 'answering'} title="Skip this question" className="grid h-11 w-11 place-items-center rounded-full border border-white/15 text-white/70 transition hover:border-white/40 hover:text-ivory disabled:opacity-30">
+      <button onClick={() => { cancelListening(); void submitAnswer({ text: '' }); }} disabled={phase !== 'answering'} title="Skip this question" className="grid h-11 w-11 place-items-center rounded-full border border-ink/[.16] text-ink/75 transition hover:border-ink/35 hover:text-ink disabled:opacity-30">
         <SkipForward className="h-4 w-4" />
       </button>
     </div>
@@ -537,26 +540,26 @@ const TechnicalInterviewView = ({ sessionId, onQuestionsUpdate, onSubmit, camera
   return (
     <div className="hirex-app-shell flex h-screen flex-col overflow-hidden">
       {/* top bar */}
-      <header className="flex shrink-0 items-center gap-4 border-b border-white/[.07] px-5 py-3 sm:px-7">
+      <header className="flex shrink-0 items-center gap-4 border-b border-[#e4e4ea] bg-white px-5 py-3 sm:px-7">
         <div className="flex items-center gap-2.5">
-          <span className="text-base font-bold tracking-[-0.03em] text-ivory">Hire<span className="text-volt">x</span></span>
-          <span className="h-4 w-px bg-white/15" />
+          <span className="text-base font-semibold tracking-[-0.02em] text-ink">Hirex</span>
+          <span className="h-4 w-px bg-ink/10" />
           {statusDot}
-          <span className="sx-mono text-[.68rem] uppercase tracking-[.16em] text-white/60">Technical interview</span>
+          <span className="sx-mono text-[.68rem] uppercase tracking-[.16em] text-ink/70">Technical interview</span>
         </div>
         <ol className="mx-auto hidden items-center gap-1 lg:flex" aria-label="Interview stages">
           {stages.map((s, i) => (
             <li key={s.key} className="flex items-center gap-1">
-              <span className={`sx-mono rounded-full px-2.5 py-1 text-[.6rem] uppercase tracking-[.12em] transition ${i === stageIdx ? 'bg-volt text-ink-950' : i < stageIdx ? 'text-volt/80' : 'text-white/30'}`}>
+              <span className={`sx-mono rounded-full px-2.5 py-1 text-[.6rem] uppercase tracking-[.12em] transition ${i === stageIdx ? 'bg-brand text-white' : i < stageIdx ? 'text-brand/80' : 'text-ink/45'}`}>
                 {i < stageIdx && <Check className="mr-1 inline h-2.5 w-2.5" />}{s.label}
               </span>
-              {i < stages.length - 1 && <span className={`h-px w-3 ${i < stageIdx ? 'bg-volt/50' : 'bg-white/10'}`} />}
+              {i < stages.length - 1 && <span className={`h-px w-3 ${i < stageIdx ? 'bg-brand/50' : 'bg-ink/[.06]'}`} />}
             </li>
           ))}
         </ol>
         <div className="ml-auto flex items-center gap-3 lg:ml-0">
-          <span className={`sx-mono rounded-lg border px-3 py-1.5 text-sm tabular-nums ${lowTime ? 'border-signal-amber/40 text-signal-amber' : 'border-white/10 text-ivory'}`}>{fmt(timeLeft)}</span>
-          <button onClick={endEarly} disabled={phase === 'done' || phase === 'closing'} className="inline-flex items-center gap-2 rounded-full bg-signal-red/90 px-4 py-2 text-xs font-medium text-white transition hover:bg-signal-red disabled:opacity-40">
+          <span className={`sx-mono rounded-full border px-3 py-1.5 text-sm tabular-nums ${lowTime ? 'border-signal-red/30 bg-[#fdecee] text-signal-red' : 'border-[#e4e4ea] bg-white text-ink'}`}>{fmt(timeLeft)}</span>
+          <button onClick={endEarly} disabled={phase === 'done' || phase === 'closing'} className="inline-flex items-center gap-2 rounded-full bg-signal-red px-4 py-2 text-xs font-medium text-white transition hover:bg-[#a51f1f] disabled:opacity-40">
             <PhoneOff className="h-3.5 w-3.5" />End
           </button>
         </div>
@@ -567,16 +570,16 @@ const TechnicalInterviewView = ({ sessionId, onQuestionsUpdate, onSubmit, camera
         <main className="flex min-h-0 flex-col gap-4">
           {coding && q?.problem ? (
             <>
-              <div className="flex shrink-0 items-center gap-4 rounded-[1.4rem] border border-white/10 bg-ink-900/80 p-3 pr-5">
-                <div className="h-20 w-20 shrink-0 overflow-hidden rounded-2xl border border-white/10">
+              <div className="flex shrink-0 items-center gap-4 rounded-xl border border-[#e4e4ea] bg-white p-3 pr-5">
+                <div className="h-20 w-[60px] shrink-0 overflow-hidden rounded-xl bg-[#0c2274]">
                   <AvaAvatar energy={voice.energy} mode={avatarMode} className="h-full w-full" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="sx-mono flex items-center gap-2 text-[.6rem] uppercase tracking-[.16em] text-white/45">{statusDot}Ava · {status}</p>
-                  <p className="mt-1 line-clamp-2 text-sm leading-6 text-white/80">{caption}</p>
+                  <p className="sx-mono flex items-center gap-2 text-[.6rem] uppercase tracking-[.16em] text-ink/60">{statusDot}Ava · {status}</p>
+                  <p className="mt-1 line-clamp-2 text-sm leading-6 text-ink/85">{caption}</p>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
-                  <button onClick={recordExplanation} disabled={phase !== 'answering'} className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs transition disabled:opacity-35 ${recordingExplain ? 'border-volt bg-volt text-ink-950' : 'border-white/15 text-white/75 hover:border-white/40'}`}>
+                  <button onClick={recordExplanation} disabled={phase !== 'answering'} className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-xs transition disabled:opacity-35 ${recordingExplain ? 'border-brand bg-brand text-white' : 'border-ink/[.16] text-ink/80 hover:border-ink/35'}`}>
                     <Mic className="h-3.5 w-3.5" />{recordingExplain ? 'Stop explaining' : explain ? `Explanation · ${Math.round(explain.seconds)}s ✓` : 'Explain approach'}
                   </button>
                   <button onClick={() => submitAnswer({ recording: explain })} disabled={phase !== 'answering' || recordingExplain} className="lx-btn-gold inline-flex items-center gap-2 rounded-full px-5 py-2 text-xs">
@@ -590,17 +593,17 @@ const TechnicalInterviewView = ({ sessionId, onQuestionsUpdate, onSubmit, camera
             </>
           ) : (
             <>
-              <div className="relative flex min-h-0 flex-1 flex-col items-center justify-center gap-5 overflow-hidden rounded-[1.8rem] border border-white/10 bg-ink-950 px-5 pb-6 pt-16">
-                <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_35%,rgba(200,255,46,.07),transparent_60%)]" />
+              <div className="relative flex min-h-0 flex-1 flex-col items-center justify-center gap-5 overflow-hidden mw-stage-panel rounded-2xl px-5 pb-6 pt-16">
+                <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_35%,rgba(126,160,255,.3),transparent_60%)]" />
                 <div className="pointer-events-none absolute inset-0 opacity-[.35] [background-image:linear-gradient(rgba(255,255,255,.035)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.035)_1px,transparent_1px)] [background-size:44px_44px] [mask-image:radial-gradient(ellipse_at_center,#000_30%,transparent_75%)]" />
                 <AvaPortrait energy={voice.energy} mode={avatarMode} />
-                <div className="absolute left-4 top-4 flex items-center gap-2 rounded-full border border-white/10 bg-black/55 px-3 py-1.5 backdrop-blur">
-                  {statusDot}
-                  <span className="text-xs text-ivory">Ava</span>
-                  <span className="sx-mono text-[.58rem] uppercase tracking-[.14em] text-white/45">AI interviewer · {status}</span>
+                <div className="absolute left-4 top-4 flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 backdrop-blur">
+                  {dot(true)}
+                  <span className="text-xs text-white">Ava</span>
+                  <span className="sx-mono text-[.58rem] uppercase tracking-[.14em] text-white/70">AI interviewer · {status}</span>
                 </div>
                 {q && (
-                  <div className="sx-mono absolute right-4 top-4 rounded-full border border-white/10 bg-black/55 px-3 py-1.5 text-[.6rem] uppercase tracking-[.14em] text-white/60 backdrop-blur">
+                  <div className="sx-mono absolute right-4 top-4 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-[.6rem] uppercase tracking-[.14em] text-white/80 backdrop-blur">
                     Q{questionsRef.current.findIndex((x) => x.id === q.id) + 1} · {stages[stageIdx]?.label ?? q.category}
                   </div>
                 )}
@@ -608,12 +611,12 @@ const TechnicalInterviewView = ({ sessionId, onQuestionsUpdate, onSubmit, camera
                 <div className="relative w-full max-w-3xl text-center">
                   <AnimatePresence mode="wait">
                     {phase === 'processing' ? (
-                      <motion.p key="thinking" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="sx-mono inline-flex items-center gap-2 text-xs uppercase tracking-[.16em] text-white/60">
-                        <Loader2 className="h-3.5 w-3.5 animate-spin text-volt" />Ava is listening back to your answer…
+                      <motion.p key="thinking" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="sx-mono inline-flex items-center gap-2 text-xs uppercase tracking-[.16em] text-white/75">
+                        <Loader2 className="h-3.5 w-3.5 animate-spin text-white" />Ava is listening back to your answer…
                       </motion.p>
                     ) : (
                       <motion.p key={caption} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="mx-auto max-h-[22vh] max-w-3xl overflow-y-auto text-[clamp(1rem,1.7vw,1.4rem)] font-medium leading-[1.45] tracking-[-0.01em]">
-                        <span className="text-ivory">{spoken}</span><span className="text-white/35">{unspoken}</span>
+                        <span className="text-white">{spoken}</span><span className="text-white/50">{unspoken}</span>
                       </motion.p>
                     )}
                   </AnimatePresence>
@@ -621,24 +624,24 @@ const TechnicalInterviewView = ({ sessionId, onQuestionsUpdate, onSubmit, camera
               </div>
 
               {/* answer dock */}
-              <div className="shrink-0 rounded-[1.4rem] border border-white/10 bg-ink-900/80 px-5 py-4">
+              <div className="shrink-0 rounded-xl border border-[#e4e4ea] bg-white px-5 py-4">
                 {typeMode ? (
                   <form className="flex items-end gap-3" onSubmit={(e) => { e.preventDefault(); if (typed.trim()) void submitAnswer({ text: typed.trim() }); }}>
-                    <textarea value={typed} onChange={(e) => setTyped(e.target.value)} rows={2} placeholder="Type your answer…" className="min-h-[52px] flex-1 resize-none rounded-xl border border-white/10 bg-white/[.03] px-4 py-3 text-sm text-ivory outline-none placeholder:text-white/30 focus:border-volt/50" />
+                    <textarea value={typed} onChange={(e) => setTyped(e.target.value)} rows={2} placeholder="Type your answer…" className="min-h-[52px] flex-1 resize-none rounded-xl border border-ink/[.12] bg-white px-4 py-3 text-sm text-ink outline-none placeholder:text-ink/45 focus:border-brand/50" />
                     <button type="submit" disabled={phase !== 'answering' || !typed.trim()} className="lx-btn-gold inline-flex h-12 items-center gap-2 rounded-full px-5 text-sm"><span className="relative inline-flex items-center gap-2"><Send className="h-4 w-4" />Send</span></button>
-                    <button type="button" onClick={() => { setTypeMode(false); if (phaseRef.current === 'answering' && prefs.current.autoListen) void answerByVoice(true); }} className="grid h-12 w-12 place-items-center rounded-full border border-white/15 text-white/70 hover:text-ivory" title="Answer by voice"><Mic className="h-4 w-4" /></button>
+                    <button type="button" onClick={() => { setTypeMode(false); if (phaseRef.current === 'answering' && prefs.current.autoListen) void answerByVoice(true); }} className="grid h-12 w-12 place-items-center rounded-full border border-ink/[.16] text-ink/75 hover:text-ink" title="Answer by voice"><Mic className="h-4 w-4" /></button>
                   </form>
                 ) : (
                   <div className="flex flex-wrap items-center gap-4">
                     <div className="min-w-[180px] flex-1">
-                      <p className="sx-mono text-[.6rem] uppercase tracking-[.16em] text-white/45">
+                      <p className="sx-mono text-[.6rem] uppercase tracking-[.16em] text-ink/60">
                         {voice.listening ? 'Listening — I’ll send it when you pause' : phase === 'answering' ? (autoListen ? 'Press the mic to answer' : 'Press the mic, answer, press again to send') : phase === 'asking' ? 'Ava is asking…' : phase === 'processing' ? 'Transcribing and reviewing…' : 'Interview complete'}
                       </p>
                       <Waveform level={voice.level} active={voice.listening} />
                     </div>
                     {controls}
-                    <label className="flex items-center gap-2 text-xs text-white/50">
-                      <input type="checkbox" checked={autoListen} onChange={(e) => setAutoListen(e.target.checked)} className="accent-[#c8ff2e]" />
+                    <label className="flex items-center gap-2 text-xs text-ink/65">
+                      <input type="checkbox" checked={autoListen} onChange={(e) => setAutoListen(e.target.checked)} className="accent-brand" />
                       Hands-free
                     </label>
                   </div>
@@ -651,26 +654,26 @@ const TechnicalInterviewView = ({ sessionId, onQuestionsUpdate, onSubmit, camera
         </main>
 
         {/* transcript */}
-        <aside className="hidden min-h-0 flex-col overflow-hidden rounded-[1.4rem] border border-white/10 bg-ink-900/70 lg:flex">
+        <aside className="hidden min-h-0 flex-col overflow-hidden rounded-xl border border-[#e4e4ea] bg-white lg:flex">
           <SelfView stream={cameraStream} level={voice.level} listening={voice.listening} />
-          <div className="flex items-center justify-between border-y border-white/[.07] px-5 py-3.5">
+          <div className="flex items-center justify-between border-y border-ink/[.09] px-5 py-3.5">
             <p className="sx-eyebrow">Transcript</p>
-            <span className="sx-mono text-[.58rem] uppercase tracking-[.14em] text-white/30">{questionsRef.current.length} questions</span>
+            <span className="sx-mono text-[.58rem] uppercase tracking-[.14em] text-ink/45">{questionsRef.current.length} questions</span>
           </div>
           <div ref={logRef} className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
             {messages.map((m) => (
               <div key={m.id} className={m.from === 'you' ? 'pl-8' : 'pr-6'}>
-                <p className={`sx-mono mb-1 text-[.56rem] uppercase tracking-[.16em] ${m.from === 'ava' ? 'text-volt' : 'text-right text-white/40'}`}>{m.from === 'ava' ? 'Ava' : 'You'}</p>
-                <p className={`rounded-2xl px-4 py-3 text-[.86rem] leading-6 ${m.from === 'ava' ? 'rounded-tl-sm border border-white/10 bg-white/[.03] text-white/85' : `rounded-tr-sm ${m.code ? 'sx-mono border border-volt/25 bg-volt/[.06] text-xs text-volt' : 'bg-ivory/[.92] text-ink-950'}`}`}>{m.text}</p>
+                <p className={`sx-mono mb-1 text-[.56rem] uppercase tracking-[.16em] ${m.from === 'ava' ? 'text-brand' : 'text-right text-ink/55'}`}>{m.from === 'ava' ? 'Ava' : 'You'}</p>
+                <p className={`rounded-2xl px-4 py-3 text-[.86rem] leading-6 ${m.from === 'ava' ? 'rounded-tl-sm border border-[#e4e4ea] bg-paper-50 text-ink/90' : `rounded-tr-sm ${m.code ? 'sx-mono border border-brand/25 bg-brand/[.06] text-xs text-brand' : 'bg-brand text-white'}`}`}>{m.text}</p>
               </div>
             ))}
             {phase === 'processing' && (
               <div className="flex gap-1.5 pl-1" aria-label="Ava is thinking">
-                {[0, 1, 2].map((i) => <motion.span key={i} className="h-1.5 w-1.5 rounded-full bg-volt" animate={{ opacity: [0.2, 1, 0.2] }} transition={{ duration: 1, repeat: Infinity, delay: i * 0.18 }} />)}
+                {[0, 1, 2].map((i) => <motion.span key={i} className="h-1.5 w-1.5 rounded-full bg-brand" animate={{ opacity: [0.2, 1, 0.2] }} transition={{ duration: 1, repeat: Infinity, delay: i * 0.18 }} />)}
               </div>
             )}
           </div>
-          <div className="border-t border-white/[.07] px-5 py-3 text-xs leading-5 text-white/40">
+          <div className="border-t border-ink/[.09] px-5 py-3 text-xs leading-5 text-ink/55">
             Speak naturally — answers are transcribed with Whisper and reviewed after each question.
           </div>
         </aside>

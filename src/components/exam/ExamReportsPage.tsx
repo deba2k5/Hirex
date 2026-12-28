@@ -1,9 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
 import { apiGet } from '@/lib/api';
-import { BarChart3, FileText, LogOut } from 'lucide-react';
+import { ArrowLeft, ChevronRight, FileText, Loader } from 'lucide-react';
+import AppHeader, { HeaderButton } from '@/components/shell/AppHeader';
 
 interface ReportSummary {
   sessionId: string;
@@ -47,50 +45,56 @@ const ExamReportsPage = ({ onSelectReport, onBack, onLogout }: ExamReportsPagePr
       .finally(() => setLoading(false));
   }, []);
 
-  return (
-    <div className="hirex-app-shell min-h-screen p-4">
-      <div className="max-w-4xl mx-auto py-12 space-y-6">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <h1 className="text-3xl font-bold text-white">My exam reports</h1>
-            <p className="text-white/55 mt-2">Each report belongs to one completed assessment section.</p>
-          </div>
-          <Button onClick={onLogout} variant="outline" className="border-white/15 text-white/75 bg-transparent"><LogOut className="w-4 h-4 mr-2" />Log out</Button>
-        </div>
+  const title = (r: ReportSummary) => (r.section === 'scheduled' && r.examTitle ? r.examTitle : SECTION_TITLES[r.section ?? ''] ?? 'Assessment');
+  const tone = (pct: number) => (pct >= 70 ? 'bg-brand' : pct >= 40 ? 'bg-signal-amber-fill' : 'bg-signal-red');
 
-        {error && <Card className="bg-ink-900 border-red-500/50"><CardContent className="p-5 text-red-300">{error}</CardContent></Card>}
-        {loading && <Card className="hirex-card"><CardContent className="p-5 text-white">Loading reports...</CardContent></Card>}
+  return (
+    <div className="hirex-app-shell min-h-screen">
+      <AppHeader section="Assessments" crumb="My reports">
+        <HeaderButton onClick={onBack}><ArrowLeft className="h-3.5 w-3.5" />Sections</HeaderButton>
+        <HeaderButton onClick={onLogout}>Log out</HeaderButton>
+      </AppHeader>
+      <main className="mx-auto max-w-4xl px-4 pb-20 pt-12 sm:px-6">
+        <p className="mw-chip"><i><FileText /></i>Your results</p>
+        <h1 className="mt-4 text-[2.8rem] leading-none text-ink sm:text-[3.4rem]">My exam <em>reports</em></h1>
+        <p className="mt-3 max-w-xl text-ink/65">Each report belongs to one completed section. Open one to see every answer, its marks and any proctoring events.</p>
+
+        {error && <div role="alert" className="mt-8 rounded-lg border border-signal-red/25 bg-signal-red/[.06] px-4 py-3 text-sm text-red-800">{error}</div>}
+        {loading && <p className="mt-10 flex items-center gap-2 text-ink/60"><Loader className="h-4 w-4 animate-spin" />Loading reports…</p>}
         {!loading && !error && reports.length === 0 && (
-          <Card className="hirex-card"><CardContent className="p-8 text-center text-white/75">No completed exam reports yet. Complete an assessment to see it here.</CardContent></Card>
+          <div className="mt-10 rounded-xl border border-dashed border-[#d2d2da] bg-white p-10 text-center text-ink/70">No completed reports yet. Finish a section to see it here.</div>
         )}
-        <div className="grid gap-4">
-          {reports.map((report) => (
-            <Card key={report.sessionId} className="hirex-card hirex-card">
-              <CardHeader className="flex flex-row items-center justify-between gap-4">
-                <div className="flex items-start gap-3">
-                  <BarChart3 className="w-7 h-7 text-champagne mt-1" />
-                  <div>
-                    <CardTitle className="text-white">{report.section === 'scheduled' && report.examTitle ? report.examTitle : SECTION_TITLES[report.section ?? ''] ?? 'Assessment'}</CardTitle>
-                    <CardDescription className="text-white/55">
-                      {report.endedAt ? `Completed ${new Date(report.endedAt).toLocaleString()}` : 'Completed exam'}
-                    </CardDescription>
-                  </div>
-                </div>
-                <Badge className={report.status === 'auto_submitted' ? 'bg-amber-900 text-amber-200' : 'bg-green-900 text-ivory'}>
-                  {report.status === 'auto_submitted' ? 'Auto-submitted' : 'Submitted'}
-                </Badge>
-              </CardHeader>
-              <CardContent className="flex items-center justify-between gap-4">
-                <div className="text-sm text-white/75">
-                  {report.percentage === null ? 'Score pending' : <><strong className="text-white">{report.percentage}%</strong>{report.score !== null ? ` · Score ${report.score}` : ''}</>}
-                </div>
-                <Button onClick={() => onSelectReport(report.sessionId)} className="hirex-action lx-btn-gold"><FileText className="w-4 h-4 mr-2" />View report</Button>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-        <Button onClick={onBack} variant="outline" className="border-white/15 text-white/75 bg-transparent">Back to assessment sections</Button>
-      </div>
+
+        {reports.length > 0 && (
+          <ul className="mt-10 overflow-hidden rounded-xl border border-[#e4e4ea] bg-white">
+            {reports.map((r) => (
+              <li key={r.sessionId} className="border-t border-[#ececef] first:border-t-0">
+                <button type="button" onClick={() => onSelectReport(r.sessionId)} className="group grid w-full grid-cols-[1fr_auto] items-center gap-4 px-5 py-5 text-left transition-colors hover:bg-[#f6f8ff] sm:grid-cols-[1fr_9rem_7rem_auto] sm:px-6">
+                  <span className="min-w-0">
+                    <span className="block truncate text-[1.05rem] font-medium tracking-[-0.02em] text-ink">{title(r)}</span>
+                    <span className="mt-0.5 block text-[.8rem] text-ink/55">{r.endedAt ? new Date(r.endedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : 'Completed'}</span>
+                  </span>
+                  <span className="hidden sm:block">
+                    {r.percentage === null ? <span className="text-[.8rem] text-ink/55">Score pending</span> : (
+                      <span className="flex items-center gap-3">
+                        <span className="font-display text-[1.7rem] leading-none tabular-nums text-ink">{r.percentage}%</span>
+                        <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-[#ececf0]"><span className={`block h-full rounded-full ${tone(r.percentage)}`} style={{ width: `${Math.max(3, r.percentage)}%` }} /></span>
+                      </span>
+                    )}
+                  </span>
+                  <span className={`hidden w-fit rounded-full px-2.5 py-0.5 text-[.72rem] font-medium sm:inline-block ${r.status === 'auto_submitted' ? 'bg-[#fdf0d5] text-[#7a4b00]' : 'bg-[#e3f5ea] text-[#0f6239]'}`}>
+                    {r.status === 'auto_submitted' ? 'Auto-submitted' : 'Submitted'}
+                  </span>
+                  <span className="flex items-center gap-2 text-[.84rem] font-medium text-brand">
+                    <span className="sm:hidden">{r.percentage === null ? '' : `${r.percentage}%`}</span>
+                    <span className="hidden sm:inline">View</span><ChevronRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </main>
     </div>
   );
 };

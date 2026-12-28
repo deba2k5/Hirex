@@ -4,17 +4,20 @@ export const BRAND = {
   repo: 'https://github.com/deba2k5/Hirex',
 };
 
-/** The Hirex mark: a liquid, connected "H" in champagne gold, set in a dark rounded tile. */
-export function BrandMark({ className = 'h-9 w-9' }: { className?: string }) {
+/**
+ * The Hirex mark: the connected "H" knocked out of a round tile, as on the landing page.
+ * `tone="blue"` (default) is a blue tile for white surfaces; `tone="white"` is a white tile for blue or navy ones.
+ */
+export function BrandMark({ className = 'h-9 w-9', tone = 'blue' }: { className?: string; tone?: 'blue' | 'white' }) {
   return (
     <span
       role="img"
       aria-label="Hirex"
-      className={`relative inline-grid place-items-center rounded-[28%] border border-volt/50 bg-[#0c0c0e] ${className}`}
+      className={`relative inline-grid shrink-0 place-items-center rounded-full ${tone === 'blue' ? 'bg-brand' : 'bg-white'} ${className}`}
     >
       <span
         aria-hidden="true"
-        className="block h-[72%] w-[72%] bg-gradient-to-br from-champagne-light via-champagne to-champagne-deep"
+        className={`block h-[64%] w-[64%] ${tone === 'blue' ? 'bg-white' : 'bg-brand'}`}
         style={{
           WebkitMaskImage: 'url(/img/hirex-mark.png)',
           maskImage: 'url(/img/hirex-mark.png)',
@@ -31,9 +34,5 @@ export function BrandMark({ className = 'h-9 w-9' }: { className?: string }) {
 }
 
 export function Wordmark({ className = '' }: { className?: string }) {
-  return (
-    <span className={`text-[1.4rem] font-semibold leading-none tracking-[-0.04em] text-ivory ${className}`}>
-      Hire<span className="sx-serif text-[1.08em] text-volt">x</span>
-    </span>
-  );
+  return <span className={`text-[1.25rem] font-medium leading-none tracking-[-0.03em] text-ink ${className}`}>{BRAND.name}</span>;
 }

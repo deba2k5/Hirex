@@ -93,7 +93,7 @@ const Index = () => {
     if (authLoading) {
       return (
         <div className="hirex-app-shell min-h-screen flex items-center justify-center">
-          <p className="text-white">Loading your profile...</p>
+          <p className="text-ink">Loading your profile...</p>
         </div>
       );
     }

@@ -18,10 +18,10 @@ export default function VerifyEmailBanner({ email }: { email: string | null | un
     }
   };
   return (
-    <div className="mx-auto mt-6 flex max-w-6xl flex-wrap items-center gap-3 rounded-2xl border border-champagne/30 bg-champagne/[.06] px-5 py-3 text-[.86rem] text-white/80" role="status">
-      <MailCheck className="h-4 w-4 text-champagne" aria-hidden="true" />
+    <div className="mx-auto mt-6 flex max-w-6xl flex-wrap items-center gap-3 rounded-2xl border border-brand/30 bg-brand/[.06] px-5 py-3 text-[.86rem] text-ink/85" role="status">
+      <MailCheck className="h-4 w-4 text-brand" aria-hidden="true" />
       <span className="flex-1">{message || 'Please confirm your email address with the link we sent you. It helps you recover your account.'}</span>
-      {state !== 'sent' && <button onClick={() => void resend()} disabled={state === 'busy'} className="rounded-full border border-champagne/40 px-4 py-1.5 text-[.8rem] text-champagne hover:bg-champagne/10 disabled:opacity-50">{state === 'busy' ? 'Sending…' : 'Send it again'}</button>}
+      {state !== 'sent' && <button onClick={() => void resend()} disabled={state === 'busy'} className="rounded-full border border-brand/40 px-4 py-1.5 text-[.8rem] text-brand hover:bg-brand/10 disabled:opacity-50">{state === 'busy' ? 'Sending…' : 'Send it again'}</button>}
     </div>
   );
 }

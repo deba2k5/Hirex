@@ -3,38 +3,14 @@ import CodeMirror, { EditorView } from '@uiw/react-codemirror';
 import { python } from '@codemirror/lang-python';
 import { cpp } from '@codemirror/lang-cpp';
 import { java } from '@codemirror/lang-java';
-import { createTheme } from '@uiw/codemirror-themes';
-import { tags as t } from '@lezer/highlight';
 import { Bot, Bug, Check, CheckCircle2, ChevronDown, Clock, Copy, Loader2, Lock, Play, RotateCcw, Send, Sparkles, XCircle, Zap } from 'lucide-react';
 import { apiGet, apiPost } from '@/lib/api';
+import { meadowEditorTheme } from '@/lib/editorTheme';
 import { CodeRecorder, type Target } from '@/lib/codeRecorder';
 import type { QuestionBankRow } from '@/lib/examRounds';
+import EmptyRound from './EmptyRound';
 
-/* ------------------------------------------------------------------ editor theme */
-const luxeTheme = createTheme({
-  theme: 'dark',
-  settings: {
-    background: '#090b10',
-    foreground: '#ece6d8',
-    caret: '#d8b97a',
-    selection: 'rgba(216,185,122,.22)',
-    selectionMatch: 'rgba(216,185,122,.14)',
-    lineHighlight: 'rgba(255,255,255,.035)',
-    gutterBackground: '#090b10',
-    gutterForeground: 'rgba(236,230,216,.28)',
-    gutterBorder: 'transparent',
-  },
-  styles: [
-    { tag: [t.keyword, t.controlKeyword, t.moduleKeyword, t.definitionKeyword, t.modifier], color: '#e6c98a' },
-    { tag: [t.string, t.special(t.string)], color: '#9fd3a6' },
-    { tag: [t.number, t.bool, t.null], color: '#f0a56d' },
-    { tag: [t.comment, t.lineComment, t.blockComment], color: 'rgba(236,230,216,.38)', fontStyle: 'italic' },
-    { tag: [t.function(t.variableName), t.function(t.propertyName), t.definition(t.function(t.variableName))], color: '#8fb8ff' },
-    { tag: [t.typeName, t.className, t.namespace], color: '#c3a6ff' },
-    { tag: [t.operator, t.punctuation, t.bracket], color: 'rgba(236,230,216,.7)' },
-    { tag: [t.variableName, t.propertyName], color: '#ece6d8' },
-  ],
-});
+const luxeTheme = meadowEditorTheme;
 
 const LANG_EXT = { Python: python(), C: cpp(), 'C++': cpp(), Java: java() } as const;
 type Lang = keyof typeof LANG_EXT;
@@ -81,17 +57,20 @@ interface Props {
   onSubmit: (result: { score: number; pct: number; answers: Record<string, string>; questionScores: Record<string, number> }) => void;
 }
 
-const formatTime = (seconds: number) => `${Math.floor(seconds / 60)}:${(seconds % 60).toString().padStart(2, '0')}`;
+const formatTime = (seconds: number) => {
+  const t = Math.max(0, Math.floor(seconds));
+  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
+};
 const errMsg = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
 
 /** Simple, safe inline formatting for assistant replies: **bold** and `code`, newlines preserved. */
 function Formatted({ text }: { text: string }) {
   const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
   return (
-    <p className="whitespace-pre-wrap text-[.88rem] leading-6 text-white/80">
+    <p className="whitespace-pre-wrap text-[.88rem] leading-6 text-ink/85">
       {parts.map((p, i) =>
-        p.startsWith('**') ? <strong key={i} className="font-semibold text-ivory">{p.slice(2, -2)}</strong> :
-        p.startsWith('`') ? <code key={i} className="rounded bg-white/10 px-1 py-0.5 font-mono text-[.8rem] text-champagne-light">{p.slice(1, -1)}</code> : <span key={i}>{p}</span>,
+        p.startsWith('**') ? <strong key={i} className="font-semibold text-ink">{p.slice(2, -2)}</strong> :
+        p.startsWith('`') ? <code key={i} className="rounded bg-ink/[.06] px-1 py-0.5 font-mono text-[.8rem] text-brand-deep">{p.slice(1, -1)}</code> : <span key={i}>{p}</span>,
       )}
     </p>
   );
@@ -102,7 +81,7 @@ const CodeWorkspace = ({ sessionId, title, durationMin, questions, onSubmit }: P
   const [index, setIndex] = useState(0);
   const [language, setLanguage] = useState<Lang>('Python');
   const [codes, setCodes] = useState<Record<string, string>>({}); // key: `${qid}:${lang}`
-  const [timeLeft, setTimeLeft] = useState(durationMin * 60);
+  const [timeLeft, setTimeLeft] = useState(Math.max(1, Math.floor(durationMin * 60)));
   const [judged, setJudged] = useState<Record<string, Judged>>({}); // latest judged result per question
   const [stdin, setStdin] = useState('');
   const [runResult, setRunResult] = useState<RunResult | null>(null);
@@ -311,7 +290,7 @@ const CodeWorkspace = ({ sessionId, title, durationMin, questions, onSubmit }: P
     }
   };
 
-  if (!q) return <div className="hirex-app-shell flex min-h-screen items-center justify-center text-white">No coding questions configured.</div>;
+  if (!q) return <EmptyRound section={title || 'This coding section'} />;
 
   const used = credits[q.id] ?? 0;
   const samples = judged[`${q.id}:samples`];
@@ -324,7 +303,7 @@ const CodeWorkspace = ({ sessionId, title, durationMin, questions, onSubmit }: P
         {/* ------------------------------------------------ top bar */}
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
-            <h1 className="font-display text-3xl text-ivory sm:text-4xl">{title}</h1>
+            <h1 className="font-display text-3xl text-ink sm:text-4xl">{title}</h1>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {questions.map((x, i) => {
@@ -334,17 +313,17 @@ const CodeWorkspace = ({ sessionId, title, durationMin, questions, onSubmit }: P
                   key={x.id}
                   onClick={() => setIndex(i)}
                   className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-[.8rem] transition ${
-                    i === index ? 'border-champagne/60 bg-champagne/15 text-champagne-light' : 'border-white/10 bg-white/[.04] text-white/60 hover:text-ivory'
+                    i === index ? 'border-brand/60 bg-brand/15 text-brand-deep' : 'border-ink/[.12] bg-paper-50 text-ink/70 hover:text-ink'
                   }`}
                 >
                   {x.mode === 'debugging' ? <Bug className="h-3.5 w-3.5" /> : x.mode === 'ai_assisted' ? <Sparkles className="h-3.5 w-3.5" /> : <Zap className="h-3.5 w-3.5" />}
                   Problem {i + 1}
-                  {j && <span className={`rounded-full px-2 py-0.5 text-[.68rem] font-semibold ${j.fraction === 1 ? 'bg-emerald-400/20 text-emerald-300' : 'bg-white/10 text-white/60'}`}>{j.passed}/{j.total}</span>}
+                  {j && <span className={`rounded-full px-2 py-0.5 text-[.68rem] font-semibold ${j.fraction === 1 ? 'bg-emerald-600/20 text-emerald-700' : 'bg-ink/[.06] text-ink/70'}`}>{j.passed}/{j.total}</span>}
                 </button>
               );
             })}
-            <span className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium ${lowTime ? 'border-red-400/40 bg-red-500/10 text-red-300' : 'border-white/10 bg-white/[.05] text-ivory'}`}>
-              <Clock className="h-4 w-4 text-champagne" /> {formatTime(timeLeft)}
+            <span className={`inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium ${lowTime ? 'border-red-600/40 bg-red-500/10 text-red-700' : 'border-ink/[.12] bg-paper-50 text-ink'}`}>
+              <Clock className="h-4 w-4 text-brand" /> {formatTime(timeLeft)}
             </span>
             <button
               onClick={() => void finish()}
@@ -359,19 +338,19 @@ const CodeWorkspace = ({ sessionId, title, durationMin, questions, onSubmit }: P
         <div className="grid gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
           {/* ------------------------------------------------ left: problem / assistant */}
           <section className="hirex-card flex max-h-[calc(100vh-9rem)] min-h-[520px] flex-col overflow-hidden">
-            <div className="flex items-center gap-1 border-b border-white/10 px-3 pt-3">
+            <div className="flex items-center gap-1 border-b border-ink/[.12] px-3 pt-3">
               {(['problem', ...(isAssisted ? ['assistant'] : [])] as Array<'problem' | 'assistant'>).map((tab) => (
                 <button
                   key={tab}
                   onClick={() => setLeftTab(tab)}
-                  className={`relative rounded-t-xl px-4 py-2.5 text-[.82rem] font-medium capitalize transition ${leftTab === tab ? 'text-champagne-light' : 'text-white/50 hover:text-ivory'}`}
+                  className={`relative rounded-t-xl px-4 py-2.5 text-[.82rem] font-medium capitalize transition ${leftTab === tab ? 'text-brand-deep' : 'text-ink/65 hover:text-ink'}`}
                 >
                   {tab === 'assistant' ? <span className="inline-flex items-center gap-2"><Bot className="h-4 w-4" /> AI assistant</span> : 'Problem'}
-                  {leftTab === tab && <span className="absolute inset-x-3 bottom-0 h-0.5 rounded bg-champagne" />}
+                  {leftTab === tab && <span className="absolute inset-x-3 bottom-0 h-0.5 rounded bg-brand" />}
                 </button>
               ))}
               {isAssisted && (
-                <span className="ml-auto mb-1 mr-1 text-[.7rem] text-white/45">{creditLimit - used} credits left</span>
+                <span className="ml-auto mb-1 mr-1 text-[.7rem] text-ink/60">{creditLimit - used} credits left</span>
               )}
             </div>
 
@@ -379,14 +358,14 @@ const CodeWorkspace = ({ sessionId, title, durationMin, questions, onSubmit }: P
               <div className="flex-1 space-y-6 overflow-y-auto p-6">
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-full border border-champagne/25 bg-champagne/10 px-3 py-1 text-[.68rem] font-semibold uppercase tracking-wider text-champagne">{q.category}</span>
-                    <span className="rounded-full border border-white/10 px-3 py-1 text-[.68rem] uppercase tracking-wider text-white/45">{q.points} pts</span>
+                    <span className="rounded-full border border-brand/25 bg-brand/10 px-3 py-1 text-[.68rem] font-semibold uppercase tracking-wider text-brand">{q.category}</span>
+                    <span className="rounded-full border border-ink/[.12] px-3 py-1 text-[.68rem] uppercase tracking-wider text-ink/60">{q.points} pts</span>
                   </div>
-                  <h2 className="mt-4 font-display text-[2rem] leading-tight text-ivory">{q.prompt}</h2>
+                  <h2 className="mt-4 font-display text-[2rem] leading-tight text-ink">{q.prompt}</h2>
                 </div>
-                {q.caseStudy && <p className="rounded-2xl border border-white/10 bg-white/[.03] p-4 text-sm italic leading-6 text-white/60">{q.caseStudy}</p>}
-                <p className="text-[.93rem] leading-7 text-white/75">{q.description}</p>
-                {isDebug && <p className="rounded-2xl border border-amber-400/25 bg-amber-400/[.07] p-4 text-sm leading-6 text-amber-100/90">Fix the bug in the starter code. Your function is called automatically with the input and its return value is printed — you don't need to read input yourself.</p>}
+                {q.caseStudy && <p className="rounded-2xl border border-ink/[.12] bg-white p-4 text-sm italic leading-6 text-ink/70">{q.caseStudy}</p>}
+                <p className="text-[.93rem] leading-7 text-ink/80">{q.description}</p>
+                {isDebug && <p className="rounded-2xl border border-amber-600/25 bg-amber-600/[.07] p-4 text-sm leading-6 text-amber-900/90">Fix the bug in the starter code. Your function is called automatically with the input and its return value is printed — you don't need to read input yourself.</p>}
 
                 {q.inputFormat && <Block label="Input">{q.inputFormat}</Block>}
                 {q.outputFormat && <Block label="Output">{q.outputFormat}</Block>}
@@ -394,7 +373,7 @@ const CodeWorkspace = ({ sessionId, title, durationMin, questions, onSubmit }: P
                   <div>
                     <Label>Constraints</Label>
                     <ul className="mt-2 space-y-1.5">
-                      {q.constraints.map((c) => <li key={c} className="font-mono text-[.8rem] text-white/65">• {c}</li>)}
+                      {q.constraints.map((c) => <li key={c} className="font-mono text-[.8rem] text-ink/75">• {c}</li>)}
                     </ul>
                   </div>
                 )}
@@ -402,41 +381,41 @@ const CodeWorkspace = ({ sessionId, title, durationMin, questions, onSubmit }: P
                   <div className="space-y-4">
                     <Label>Examples</Label>
                     {q.examples.map((ex, i) => (
-                      <div key={i} className="overflow-hidden rounded-2xl border border-white/10 bg-[#090b10]">
+                      <div key={i} className="overflow-hidden rounded-2xl border border-ink/[.12] bg-paper-50">
                         <div className="grid sm:grid-cols-2">
                           <Pane title="Input" text={ex.input} onUse={() => { setStdin(ex.input); setConsoleTab('input'); }} />
                           <Pane title="Output" text={ex.output} border />
                         </div>
-                        {ex.explanation && <p className="border-t border-white/10 px-4 py-3 text-[.8rem] leading-6 text-white/50">{ex.explanation}</p>}
+                        {ex.explanation && <p className="border-t border-ink/[.12] px-4 py-3 text-[.8rem] leading-6 text-ink/65">{ex.explanation}</p>}
                       </div>
                     ))}
                   </div>
                 )}
-                <p className="rounded-2xl border border-white/10 bg-white/[.03] p-4 text-[.8rem] leading-6 text-white/55">
-                  <span className="text-ivory">{q.visibleTestCases || q.examples?.length || 0} public</span> test cases show their input and expected output. <span className="text-ivory">{q.hiddenTestCases ? `${q.hiddenTestCases} hidden` : 'Additional hidden'}</span> cases only report pass or fail. Your score is the share of all cases you pass.
+                <p className="rounded-2xl border border-ink/[.12] bg-white p-4 text-[.8rem] leading-6 text-ink/65">
+                  <span className="text-ink">{q.visibleTestCases || q.examples?.length || 0} public</span> test cases show their input and expected output. <span className="text-ink">{q.hiddenTestCases ? `${q.hiddenTestCases} hidden` : 'Additional hidden'}</span> cases only report pass or fail. Your score is the share of all cases you pass.
                 </p>
               </div>
             ) : (
               <div className="flex min-h-0 flex-1 flex-col">
                 <div className="flex-1 space-y-4 overflow-y-auto p-5">
                   {(chat[q.id] ?? []).length === 0 && (
-                    <div className="rounded-2xl border border-white/10 bg-white/[.03] p-5 text-sm leading-6 text-white/55">
+                    <div className="rounded-2xl border border-ink/[.12] bg-white p-5 text-sm leading-6 text-ink/65">
                       Ask about algorithms, complexity, edge cases or why your code fails. The assistant guides you but won't write the solution. Each question and answer uses credits from your {creditLimit}-credit budget.
                     </div>
                   )}
                   {(chat[q.id] ?? []).map((m, i) => (
                     <div key={i} className={`flex ${m.role === 'user' ? 'justify-end' : ''}`}>
-                      <div className={`max-w-[92%] rounded-2xl px-4 py-3 ${m.role === 'user' ? 'bg-champagne/15 text-ivory' : 'border border-white/10 bg-white/[.04]'}`}>
+                      <div className={`max-w-[92%] rounded-2xl px-4 py-3 ${m.role === 'user' ? 'bg-brand/15 text-ink' : 'border border-ink/[.12] bg-paper-50'}`}>
                         {m.role === 'user' ? <p className="text-[.88rem] leading-6">{m.content}</p> : <Formatted text={m.content} />}
                       </div>
                     </div>
                   ))}
-                  {asking && <div className="flex items-center gap-2 text-sm text-white/45"><Loader2 className="h-4 w-4 animate-spin" /> Thinking…</div>}
+                  {asking && <div className="flex items-center gap-2 text-sm text-ink/60"><Loader2 className="h-4 w-4 animate-spin" /> Thinking…</div>}
                   <div ref={chatEnd} />
                 </div>
-                <div className="border-t border-white/10 p-4">
-                  <div className="mb-3 h-1.5 overflow-hidden rounded-full bg-white/10">
-                    <div className={`h-full rounded-full transition-all ${used / creditLimit > 0.85 ? 'bg-red-400' : 'bg-gradient-to-r from-champagne-deep to-champagne-light'}`} style={{ width: `${Math.min(100, (used / creditLimit) * 100)}%` }} />
+                <div className="border-t border-ink/[.12] p-4">
+                  <div className="mb-3 h-1.5 overflow-hidden rounded-full bg-ink/[.06]">
+                    <div className={`h-full rounded-full transition-all ${used / creditLimit > 0.85 ? 'bg-red-600' : 'bg-gradient-to-r from-brand to-brand-deep'}`} style={{ width: `${Math.min(100, (used / creditLimit) * 100)}%` }} />
                   </div>
                   <div className="flex gap-2">
                     <input
@@ -445,13 +424,13 @@ const CodeWorkspace = ({ sessionId, title, durationMin, questions, onSubmit }: P
                       onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), void ask())}
                       placeholder={used >= creditLimit ? 'No credits left' : 'Ask for a hint, an edge case, a complexity check…'}
                       disabled={used >= creditLimit}
-                      className="min-w-0 flex-1 rounded-full border border-white/10 bg-white/[.04] px-5 py-3 text-sm text-ivory outline-none placeholder:text-white/30 focus:border-champagne/60"
+                      className="min-w-0 flex-1 rounded-full border border-ink/[.12] bg-paper-50 px-5 py-3 text-sm text-ink outline-none placeholder:text-ink/45 focus:border-brand/60"
                     />
                     <button onClick={() => void ask()} disabled={asking || !prompt.trim() || used >= creditLimit} className="lx-btn-gold grid h-11 w-11 place-items-center rounded-full disabled:opacity-40" aria-label="Send">
                       <Send className="h-4 w-4" />
                     </button>
                   </div>
-                  <p className="mt-2 text-[.7rem] text-white/35">{used} / {creditLimit} credits used · your final answer must be your own code</p>
+                  <p className="mt-2 text-[.7rem] text-ink/55">{used} / {creditLimit} credits used · your final answer must be your own code</p>
                 </div>
               </div>
             )}
@@ -460,19 +439,19 @@ const CodeWorkspace = ({ sessionId, title, durationMin, questions, onSubmit }: P
           {/* ------------------------------------------------ right: editor + console */}
           <section className="flex min-w-0 flex-col gap-4">
             <div className="hirex-card overflow-hidden">
-              <div className="flex flex-wrap items-center gap-2 border-b border-white/10 px-4 py-3">
+              <div className="flex flex-wrap items-center gap-2 border-b border-ink/[.12] px-4 py-3">
                 <div className="relative">
                   <select
                     value={language}
                     onChange={(e) => setLanguage(e.target.value as Lang)}
                     aria-label="Language"
-                    className="appearance-none rounded-full border border-white/10 bg-white/[.05] py-2 pl-4 pr-9 text-sm text-ivory outline-none focus:border-champagne/60"
+                    className="appearance-none rounded-full border border-ink/[.12] bg-paper-50 py-2 pl-4 pr-9 text-sm text-ink outline-none focus:border-brand/60"
                   >
-                    {langs.map((l) => <option key={l} value={l} className="bg-ink-900">{l}</option>)}
+                    {langs.map((l) => <option key={l} value={l} className="bg-paper-50">{l}</option>)}
                   </select>
-                  <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/45" />
+                  <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink/60" />
                 </div>
-                <button onClick={reset} className="inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-[.8rem] text-white/55 hover:bg-white/[.06] hover:text-ivory"><RotateCcw className="h-3.5 w-3.5" /> Reset</button>
+                <button onClick={reset} className="inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-[.8rem] text-ink/65 hover:bg-ink/[.04] hover:text-ink"><RotateCcw className="h-3.5 w-3.5" /> Reset</button>
                 <div className="ml-auto flex flex-wrap items-center gap-2">
                   <button onClick={run} disabled={!!busy} className="lx-btn-glass inline-flex h-10 items-center gap-2 rounded-full px-5 text-[.82rem] disabled:opacity-50">
                     {busy === 'run' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />} Run
@@ -495,7 +474,7 @@ const CodeWorkspace = ({ sessionId, title, durationMin, questions, onSubmit }: P
                 style={{ fontSize: 14 }}
                 aria-label={`Solution in ${language}`}
               />
-              <div className="flex items-center justify-between border-t border-white/10 px-4 py-2 text-[.7rem] text-white/35">
+              <div className="flex items-center justify-between border-t border-ink/[.12] px-4 py-2 text-[.7rem] text-ink/55">
                 <span>{code.split('\n').length} lines · {language} · <span title="Typing, pasting and deleting in this editor are recorded so a reviewer can replay how your code was written.">edits are recorded for review</span></span>
                 <span>{judgedHere ? (dirty ? 'Edited since last submission' : `Submitted · ${judgedHere.passed}/${judgedHere.total} tests`) : 'Not submitted yet'}</span>
               </div>
@@ -503,18 +482,18 @@ const CodeWorkspace = ({ sessionId, title, durationMin, questions, onSubmit }: P
 
             {/* console */}
             <div className="hirex-card overflow-hidden">
-              <div className="flex items-center gap-1 border-b border-white/10 px-3 pt-2">
+              <div className="flex items-center gap-1 border-b border-ink/[.12] px-3 pt-2">
                 {(['input', 'output', 'tests'] as const).map((tab) => (
-                  <button key={tab} onClick={() => setConsoleTab(tab)} className={`relative px-4 py-2.5 text-[.8rem] font-medium capitalize transition ${consoleTab === tab ? 'text-champagne-light' : 'text-white/50 hover:text-ivory'}`}>
+                  <button key={tab} onClick={() => setConsoleTab(tab)} className={`relative px-4 py-2.5 text-[.8rem] font-medium capitalize transition ${consoleTab === tab ? 'text-brand-deep' : 'text-ink/65 hover:text-ink'}`}>
                     {tab === 'tests' ? 'Test results' : tab === 'input' ? 'Custom input' : 'Output'}
-                    {consoleTab === tab && <span className="absolute inset-x-3 bottom-0 h-0.5 rounded bg-champagne" />}
+                    {consoleTab === tab && <span className="absolute inset-x-3 bottom-0 h-0.5 rounded bg-brand" />}
                   </button>
                 ))}
-                {shownTests && <span className={`ml-auto mr-2 rounded-full px-3 py-1 text-[.7rem] font-semibold ${shownTests.fraction === 1 ? 'bg-emerald-400/15 text-emerald-300' : 'bg-red-400/10 text-red-300'}`}>{shownTests.passed}/{shownTests.total} passed{shownTests.total - shownTests.passed > 0 ? ` · ${shownTests.total - shownTests.passed} failed` : ''}</span>}
+                {shownTests && <span className={`ml-auto mr-2 rounded-full px-3 py-1 text-[.7rem] font-semibold ${shownTests.fraction === 1 ? 'bg-emerald-600/15 text-emerald-700' : 'bg-red-600/10 text-red-700'}`}>{shownTests.passed}/{shownTests.total} passed{shownTests.total - shownTests.passed > 0 ? ` · ${shownTests.total - shownTests.passed} failed` : ''}</span>}
               </div>
 
               <div className="min-h-[170px] p-4">
-                {notice && <p role="alert" className="mb-3 rounded-xl border border-amber-400/25 bg-amber-400/[.07] px-4 py-2.5 text-sm text-amber-100/90">{notice}</p>}
+                {notice && <p role="alert" className="mb-3 rounded-xl border border-amber-600/25 bg-amber-600/[.07] px-4 py-2.5 text-sm text-amber-900/90">{notice}</p>}
 
                 {consoleTab === 'input' && (
                   <textarea
@@ -522,7 +501,7 @@ const CodeWorkspace = ({ sessionId, title, durationMin, questions, onSubmit }: P
                     onChange={(e) => setStdin(e.target.value)}
                     spellCheck={false}
                     placeholder="Type the input your program should read…"
-                    className="h-[150px] w-full resize-none rounded-xl border border-white/10 bg-[#090b10] p-3 font-mono text-[.82rem] text-ivory outline-none focus:border-champagne/50"
+                    className="h-[150px] w-full resize-none rounded-xl border border-ink/[.12] bg-paper-50 p-3 font-mono text-[.82rem] text-ink outline-none focus:border-brand/50"
                   />
                 )}
 
@@ -531,12 +510,12 @@ const CodeWorkspace = ({ sessionId, title, durationMin, questions, onSubmit }: P
                   !runResult ? <Empty>Press Run to execute your code with the custom input.</Empty> : (
                     <div className="space-y-3 font-mono text-[.82rem]">
                       <div className="flex items-center gap-3 font-sans text-xs">
-                        <span className={`rounded-full px-3 py-1 font-semibold ${runResult.ok ? 'bg-emerald-400/15 text-emerald-300' : 'bg-red-400/15 text-red-300'}`}>{runResult.status}</span>
-                        {runResult.timeMs !== null && <span className="text-white/40">{runResult.timeMs} ms</span>}
+                        <span className={`rounded-full px-3 py-1 font-semibold ${runResult.ok ? 'bg-emerald-600/15 text-emerald-700' : 'bg-red-600/15 text-red-700'}`}>{runResult.status}</span>
+                        {runResult.timeMs !== null && <span className="text-ink/55">{runResult.timeMs} ms</span>}
                       </div>
-                      {runResult.compile && <pre className="max-h-40 overflow-auto whitespace-pre-wrap rounded-xl bg-red-500/[.08] p-3 text-red-200">{runResult.compile}</pre>}
-                      {runResult.stderr && <pre className="max-h-40 overflow-auto whitespace-pre-wrap rounded-xl bg-red-500/[.08] p-3 text-red-200">{runResult.stderr}</pre>}
-                      {runResult.stdout && <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded-xl bg-[#090b10] p-3 text-ivory">{runResult.stdout}</pre>}
+                      {runResult.compile && <pre className="max-h-40 overflow-auto whitespace-pre-wrap rounded-xl bg-red-500/[.08] p-3 text-red-800">{runResult.compile}</pre>}
+                      {runResult.stderr && <pre className="max-h-40 overflow-auto whitespace-pre-wrap rounded-xl bg-red-500/[.08] p-3 text-red-800">{runResult.stderr}</pre>}
+                      {runResult.stdout && <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded-xl bg-paper-50 p-3 text-ink">{runResult.stdout}</pre>}
                       {!runResult.stdout && !runResult.stderr && !runResult.compile && <Empty>No output.</Empty>}
                     </div>
                   )
@@ -554,17 +533,17 @@ const CodeWorkspace = ({ sessionId, title, durationMin, questions, onSubmit }: P
                       const k = `${q.id}:${r.name}`;
                       const expandable = !r.hidden && r.input !== undefined;
                       return (
-                        <li key={r.name} className="overflow-hidden rounded-xl border border-white/10 bg-white/[.03]">
+                        <li key={r.name} className="overflow-hidden rounded-xl border border-ink/[.12] bg-white">
                           <button onClick={() => expandable && setOpen((o) => ({ ...o, [k]: !o[k] }))} className={`flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm ${expandable ? '' : 'cursor-default'}`}>
-                            {r.passed ? <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" /> : <XCircle className="h-4 w-4 shrink-0 text-red-400" />}
-                            <span className="text-ivory">{r.name}</span>
-                            <span className={`text-xs ${r.passed ? 'text-emerald-300/80' : 'text-red-300/80'}`}>{r.status}</span>
-                            {r.hidden && <Lock className="h-3 w-3 text-white/30" />}
-                            {r.timeMs !== null && <span className="ml-auto text-xs text-white/35">{r.timeMs} ms</span>}
-                            {expandable && <ChevronDown className={`h-4 w-4 text-white/35 transition ${open[k] ? 'rotate-180' : ''}`} />}
+                            {r.passed ? <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" /> : <XCircle className="h-4 w-4 shrink-0 text-red-600" />}
+                            <span className="text-ink">{r.name}</span>
+                            <span className={`text-xs ${r.passed ? 'text-emerald-700/80' : 'text-red-700/80'}`}>{r.status}</span>
+                            {r.hidden && <Lock className="h-3 w-3 text-ink/45" />}
+                            {r.timeMs !== null && <span className="ml-auto text-xs text-ink/55">{r.timeMs} ms</span>}
+                            {expandable && <ChevronDown className={`h-4 w-4 text-ink/55 transition ${open[k] ? 'rotate-180' : ''}`} />}
                           </button>
                           {open[k] && expandable && (
-                            <div className="grid gap-px border-t border-white/10 bg-white/10 font-mono text-[.78rem] sm:grid-cols-3">
+                            <div className="grid gap-px border-t border-ink/[.12] bg-ink/[.06] font-mono text-[.78rem] sm:grid-cols-3">
                               <Cell title="Input" text={r.input ?? ''} />
                               <Cell title="Expected" text={r.expected ?? ''} />
                               <Cell title="Your output" text={r.error ? r.error : r.actual ?? ''} bad={!r.passed} />
@@ -581,12 +560,12 @@ const CodeWorkspace = ({ sessionId, title, durationMin, questions, onSubmit }: P
                           <Stat label="Overall" passed={pubPassed + hidPassed} total={pub.length + hid.length} strong />
                         </div>
                         <div>
-                          <p className="mb-2 flex items-center gap-2 text-[.68rem] font-semibold uppercase tracking-[.2em] text-champagne/90">Public test cases <span className="text-white/35 normal-case tracking-normal">· inputs and expected outputs are visible</span></p>
+                          <p className="mb-2 flex items-center gap-2 text-[.68rem] font-semibold uppercase tracking-[.2em] text-brand/90">Public test cases <span className="text-ink/55 normal-case tracking-normal">· inputs and expected outputs are visible</span></p>
                           <ul className="space-y-2">{pub.map(renderCase)}</ul>
                         </div>
                         {hiddenRun && (
                           <div>
-                            <p className="mb-2 flex items-center gap-2 text-[.68rem] font-semibold uppercase tracking-[.2em] text-champagne/90">Hidden test cases <span className="text-white/35 normal-case tracking-normal">· only pass or fail is shown</span></p>
+                            <p className="mb-2 flex items-center gap-2 text-[.68rem] font-semibold uppercase tracking-[.2em] text-brand/90">Hidden test cases <span className="text-ink/55 normal-case tracking-normal">· only pass or fail is shown</span></p>
                             <ul className="space-y-2">{hid.map(renderCase)}</ul>
                           </div>
                         )}
@@ -608,58 +587,58 @@ function Stat({ label, passed, total, pending, strong }: { label: string; passed
   const failed = (total ?? 0) - (passed ?? 0);
   const all = total !== undefined && total > 0 && failed === 0;
   return (
-    <div className={`rounded-2xl border p-4 ${strong ? 'border-champagne/30 bg-champagne/[.06]' : 'border-white/10 bg-white/[.03]'}`}>
-      <p className="text-[.65rem] font-semibold uppercase tracking-[.18em] text-white/45">{label}</p>
+    <div className={`rounded-2xl border p-4 ${strong ? 'border-brand/30 bg-brand/[.06]' : 'border-ink/[.12] bg-white'}`}>
+      <p className="text-[.65rem] font-semibold uppercase tracking-[.18em] text-ink/60">{label}</p>
       {pending ? (
-        <p className="mt-3 text-sm text-white/45">{pending}</p>
+        <p className="mt-3 text-sm text-ink/60">{pending}</p>
       ) : (
         <>
           <p className="mt-2 flex items-baseline gap-2">
-            <span className={`font-display text-3xl leading-none ${all ? 'text-emerald-300' : 'text-ivory'}`}>{passed}<span className="text-lg text-white/35">/{total}</span></span>
-            <span className="text-xs text-white/45">passed</span>
+            <span className={`font-display text-3xl leading-none ${all ? 'text-emerald-700' : 'text-ink'}`}>{passed}<span className="text-lg text-ink/55">/{total}</span></span>
+            <span className="text-xs text-ink/60">passed</span>
           </p>
-          <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/10"><div className={`h-full rounded-full transition-all duration-700 ${all ? 'bg-emerald-400' : 'bg-gradient-to-r from-champagne-deep to-champagne-light'}`} style={{ width: `${total ? ((passed ?? 0) / total) * 100 : 0}%` }} /></div>
-          <p className={`mt-2 text-xs ${failed > 0 ? 'text-red-300' : 'text-white/35'}`}>{failed > 0 ? `${failed} failed` : total ? 'none failed' : '—'}</p>
+          <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-ink/[.06]"><div className={`h-full rounded-full transition-all duration-700 ${all ? 'bg-emerald-600' : 'bg-gradient-to-r from-brand to-brand-deep'}`} style={{ width: `${total ? ((passed ?? 0) / total) * 100 : 0}%` }} /></div>
+          <p className={`mt-2 text-xs ${failed > 0 ? 'text-red-700' : 'text-ink/55'}`}>{failed > 0 ? `${failed} failed` : total ? 'none failed' : '—'}</p>
         </>
       )}
     </div>
   );
 }
 
-const Label = ({ children }: { children: React.ReactNode }) => <p className="text-[.68rem] font-semibold uppercase tracking-[.2em] text-champagne/90">{children}</p>;
+const Label = ({ children }: { children: React.ReactNode }) => <p className="text-[.68rem] font-semibold uppercase tracking-[.2em] text-brand/90">{children}</p>;
 const Block = ({ label, children }: { label: string; children: React.ReactNode }) => (
-  <div><Label>{label}</Label><p className="mt-2 text-[.9rem] leading-7 text-white/65">{children}</p></div>
+  <div><Label>{label}</Label><p className="mt-2 text-[.9rem] leading-7 text-ink/75">{children}</p></div>
 );
-const Empty = ({ children }: { children: React.ReactNode }) => <p className="py-8 text-center text-sm text-white/35">{children}</p>;
-const Spinner = ({ label }: { label: string }) => <div className="flex items-center justify-center gap-3 py-10 text-sm text-white/55"><Loader2 className="h-5 w-5 animate-spin text-champagne" /> {label}</div>;
+const Empty = ({ children }: { children: React.ReactNode }) => <p className="py-8 text-center text-sm text-ink/55">{children}</p>;
+const Spinner = ({ label }: { label: string }) => <div className="flex items-center justify-center gap-3 py-10 text-sm text-ink/65"><Loader2 className="h-5 w-5 animate-spin text-brand" /> {label}</div>;
 
 function Pane({ title, text, onUse, border }: { title: string; text: string; onUse?: () => void; border?: boolean }) {
   const [copied, setCopied] = useState(false);
   return (
-    <div className={`p-4 ${border ? 'border-t border-white/10 sm:border-l sm:border-t-0' : ''}`}>
+    <div className={`p-4 ${border ? 'border-t border-ink/[.12] sm:border-l sm:border-t-0' : ''}`}>
       <div className="mb-2 flex items-center justify-between">
-        <span className="text-[.65rem] font-semibold uppercase tracking-[.18em] text-white/40">{title}</span>
+        <span className="text-[.65rem] font-semibold uppercase tracking-[.18em] text-ink/55">{title}</span>
         <span className="flex gap-1">
-          {onUse && <button onClick={onUse} className="rounded-full px-2 py-0.5 text-[.68rem] text-champagne hover:bg-champagne/10">Use as input</button>}
+          {onUse && <button onClick={onUse} className="rounded-full px-2 py-0.5 text-[.68rem] text-brand hover:bg-brand/10">Use as input</button>}
           <button
             onClick={() => { void navigator.clipboard?.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 1200); }}
-            className="rounded-full p-1 text-white/40 hover:text-ivory"
+            className="rounded-full p-1 text-ink/55 hover:text-ink"
             aria-label={`Copy ${title}`}
           >
-            {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+            {copied ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
           </button>
         </span>
       </div>
-      <pre className="whitespace-pre-wrap font-mono text-[.82rem] leading-6 text-ivory">{text}</pre>
+      <pre className="whitespace-pre-wrap font-mono text-[.82rem] leading-6 text-ink">{text}</pre>
     </div>
   );
 }
 
 function Cell({ title, text, bad }: { title: string; text: string; bad?: boolean }) {
   return (
-    <div className="bg-[#0b0d12] p-3">
-      <p className="mb-1 text-[.62rem] font-semibold uppercase tracking-widest text-white/35">{title}</p>
-      <pre className={`max-h-40 overflow-auto whitespace-pre-wrap ${bad ? 'text-red-200' : 'text-ivory'}`}>{text || '—'}</pre>
+    <div className="bg-paper-50 p-3">
+      <p className="mb-1 text-[.62rem] font-semibold uppercase tracking-widest text-ink/55">{title}</p>
+      <pre className={`max-h-40 overflow-auto whitespace-pre-wrap ${bad ? 'text-red-800' : 'text-ink'}`}>{text || '—'}</pre>
     </div>
   );
 }

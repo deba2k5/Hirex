@@ -66,15 +66,15 @@ const Chatbot = () => {
       <Button
         onClick={() => setIsOpen(true)}
         aria-label="Open help chat"
-        className={`fixed bottom-6 right-6 z-50 h-12 w-12 rounded-full border border-white/15 bg-ink-900/80 text-volt shadow-[0_20px_50px_-20px_rgba(0,0,0,.9)] backdrop-blur-xl transition-colors hover:border-volt/60 hover:bg-ink-800 ${isOpen ? 'hidden' : 'flex'} items-center justify-center`}
+        className={`fixed bottom-6 right-6 z-50 h-12 w-12 rounded-full border border-ink/[.16] bg-white/80 text-brand shadow-[0_20px_50px_-20px_rgba(0,0,0,.9)] backdrop-blur-xl transition-colors hover:border-brand/60 hover:bg-paper-100 ${isOpen ? 'hidden' : 'flex'} items-center justify-center`}
       >
         <MessageSquare className="w-6 h-6" />
       </Button>
 
       {/* Chat Window */}
       {isOpen && (
-        <Card className="lx-glass fixed bottom-6 right-6 z-50 flex h-[26rem] w-[calc(100vw-2rem)] max-w-sm flex-col overflow-hidden rounded-3xl border-white/10 bg-ink-900/90 text-ivory shadow-2xl">
-          <CardHeader className="flex flex-row items-center justify-between border-b border-white/10 bg-white/[.04] p-4 text-ivory">
+        <Card className="lx-glass fixed bottom-6 right-6 z-50 flex h-[26rem] w-[calc(100vw-2rem)] max-w-sm flex-col overflow-hidden rounded-3xl border-ink/[.12] bg-white/90 text-ink shadow-2xl">
+          <CardHeader className="flex flex-row items-center justify-between border-b border-ink/[.12] bg-paper-50 p-4 text-ink">
             <div className="flex items-center space-x-2">
               <Bot className="w-5 h-5" />
               <CardTitle className="font-display text-xl font-normal">Hirex assistant</CardTitle>
@@ -83,7 +83,7 @@ const Chatbot = () => {
               variant="ghost"
               size="icon"
               onClick={() => setIsOpen(false)}
-              className="h-8 w-8 text-ivory hover:bg-white/10 hover:text-ivory"
+              className="h-8 w-8 text-ink hover:bg-ink/[.06] hover:text-ink"
             >
               <X className="w-4 h-4" />
             </Button>
@@ -98,17 +98,17 @@ const Chatbot = () => {
                   className={`flex ${message.sender === 'user' ? 'justify-end' : 'justify-start'}`}
                 >
                   <div className={`flex items-start space-x-2 max-w-[80%] ${message.sender === 'user' ? 'flex-row-reverse space-x-reverse' : ''}`}>
-                    <div className={`w-6 h-6 rounded-full flex items-center justify-center ${message.sender === 'user' ? 'bg-champagne' : 'bg-white/10'}`}>
+                    <div className={`w-6 h-6 rounded-full flex items-center justify-center ${message.sender === 'user' ? 'bg-brand' : 'bg-ink/[.06]'}`}>
                       {message.sender === 'user' ? (
-                        <User className="w-3 h-3 text-ink-950" />
+                        <User className="w-3 h-3 text-white" />
                       ) : (
-                        <Bot className="w-3 h-3 text-champagne" />
+                        <Bot className="w-3 h-3 text-brand" />
                       )}
                     </div>
                     <div className={`px-3 py-2 rounded-2xl text-sm ${
                       message.sender === 'user' 
-                        ? 'bg-champagne text-ink-950' 
-                        : 'bg-white/[.07] text-ivory/90'
+                        ? 'bg-brand text-white' 
+                        : 'bg-paper-100 text-ink/90'
                     }`}>
                       {message.text}
                     </div>
@@ -118,13 +118,13 @@ const Chatbot = () => {
             </div>
 
             {/* Input */}
-            <div className="border-t border-white/10 p-4">
+            <div className="border-t border-ink/[.12] p-4">
               <div className="flex space-x-2">
                 <Input
                   value={inputText}
                   onChange={(e) => setInputText(e.target.value)}
                   placeholder="Type your message..."
-                  className="flex-1 rounded-full border-white/10 bg-white/[.05] text-ivory placeholder:text-white/30"
+                  className="flex-1 rounded-full border-ink/[.12] bg-paper-50 text-ink placeholder:text-ink/45"
                   onKeyPress={(e) => e.key === 'Enter' && handleSendMessage()}
                 />
                 <Button onClick={handleSendMessage} size="icon" className="lx-btn-gold rounded-full">

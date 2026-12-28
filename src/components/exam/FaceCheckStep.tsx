@@ -91,21 +91,21 @@ const FaceCheckStep = ({ sessionId, onCleared, onCancel }: FaceCheckStepProps) =
     <div className="hirex-app-shell min-h-screen flex items-center justify-center p-4">
       <div className="hirex-card w-full max-w-md rounded-2xl p-8 text-center">
         {stage === 'loading' && (
-          <p className="flex items-center justify-center gap-2 text-white/75"><Loader className="h-4 w-4 animate-spin" />Opening your exam…</p>
+          <p className="flex items-center justify-center gap-2 text-ink/80"><Loader className="h-4 w-4 animate-spin" />Opening your exam…</p>
         )}
         {stage === 'review' && (
           <>
-            <ShieldCheck className="mx-auto h-10 w-10 text-champagne" />
-            <h2 className="mt-4 text-xl font-semibold text-white">Waiting for your recruiter</h2>
-            <p className="mt-2 text-sm text-white/70">
+            <ShieldCheck className="mx-auto h-10 w-10 text-brand" />
+            <h2 className="mt-4 text-xl font-semibold text-ink">Waiting for your recruiter</h2>
+            <p className="mt-2 text-sm text-ink/75">
               Your face check is done. The exam opens here as soon as your recruiter confirms it is you. Keep this page open.
             </p>
-            <p className="mt-4 flex items-center justify-center gap-2 text-xs text-white/55"><Loader className="h-3.5 w-3.5 animate-spin" />Checking every few seconds</p>
+            <p className="mt-4 flex items-center justify-center gap-2 text-xs text-ink/65"><Loader className="h-3.5 w-3.5 animate-spin" />Checking every few seconds</p>
           </>
         )}
-        {stage === 'error' && <p className="text-sm text-red-300">{error}</p>}
+        {stage === 'error' && <p className="text-sm text-red-700">{error}</p>}
         {stage !== 'loading' && (
-          <Button onClick={onCancel} variant="outline" className="mt-6 w-full bg-transparent border-white/15 text-white/75 hover:bg-white/[.06]">
+          <Button onClick={onCancel} variant="outline" className="mt-6 w-full bg-transparent border-ink/[.16] text-ink/80 hover:bg-ink/[.04]">
             Back to exams
           </Button>
         )}

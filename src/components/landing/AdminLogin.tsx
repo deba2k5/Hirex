@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import ForgotPassword from '@/components/auth/ForgotPassword';
 import { accountApi } from '@/lib/account';
-import { ArrowLeft, ArrowRight, Building2, Eye, EyeOff, KeyRound, Lock } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Building2, Check, Eye, EyeOff, KeyRound, Lock } from 'lucide-react';
+import MeadowStage from '@/components/shell/MeadowStage';
 import { BrandMark, Wordmark } from './brand';
 
 interface Props {
@@ -16,16 +17,15 @@ interface Props {
 }
 
 const field =
-  'h-12 w-full rounded-xl border border-white/10 bg-ink-950/70 px-4 text-ivory placeholder:text-white/25 outline-none transition focus:border-volt/60 focus:ring-4 focus:ring-volt/10';
+  'h-12 w-full rounded-lg border border-[#dcdce2] bg-white px-4 text-ink placeholder:text-ink/40 outline-none transition focus:border-brand focus:ring-4 focus:ring-brand/10';
 
-const CAPABILITIES: Array<[string, string]> = [
-  ['01', 'Live proctoring signals: face, gaze, tab and screen events per attempt'],
-  ['02', 'AI-graded voice interviews with transcripts and CV context'],
-  ['03', 'A fresh question set for every attempt, checked before use'],
-  ['04', 'Section scores, integrity flags and CSV export in one console'],
+const CAPABILITIES = [
+  'Live proctoring: face, gaze, tab and screen events',
+  'AI-graded voice interviews with transcripts',
+  'Section scores, flags and CSV export in one place',
 ];
 
-/** Recruiter sign-in, in the Signal language of the rest of the app. Behaviour is unchanged. */
+/** Recruiter sign-in: the form on white, the console on the landing page's blue sky. */
 export default function AdminLogin({ credentials, onChange, error, loading, onSubmit, onCancel, onEnterprise }: Props) {
   const [show, setShow] = useState(false);
   const [ssoBusy, setSsoBusy] = useState(false);
@@ -47,7 +47,7 @@ export default function AdminLogin({ credentials, onChange, error, loading, onSu
     }
   };
   return (
-    <div className="hirex-app-shell relative grid min-h-screen overflow-hidden lg:grid-cols-[1fr_1fr]">
+    <div className="relative grid min-h-screen overflow-hidden bg-white text-ink lg:grid-cols-[1fr_1fr]">
       {/* form */}
       <div className="relative z-10 flex flex-col p-5 sm:p-10">
         <div className="flex items-center justify-between">
@@ -55,7 +55,7 @@ export default function AdminLogin({ credentials, onChange, error, loading, onSu
           <button
             onClick={onCancel}
             disabled={loading}
-            className="inline-flex items-center gap-2 rounded-full px-3 py-2 text-sm text-white/50 transition-colors hover:bg-white/[.05] hover:text-ivory"
+            className="inline-flex items-center gap-2 rounded-full px-3 py-2 text-sm text-ink/65 transition-colors hover:bg-ink/[.04] hover:text-ink"
           >
             <ArrowLeft className="h-4 w-4" /> Back to site
           </button>
@@ -70,13 +70,13 @@ export default function AdminLogin({ credentials, onChange, error, loading, onSu
             }}
             className="w-full max-w-[400px]"
           >
-            <p className="sx-eyebrow text-volt">Recruiter access</p>
-            <h1 className="mt-3 text-5xl leading-[1.02] tracking-tight text-ivory">Open the <em>console.</em></h1>
-            <p className="mt-4 text-white/50">Sign in with your institution email or admin ID to review candidates, reports and integrity signals.</p>
+            <p className="mw-chip"><i><Lock /></i>Recruiter access</p>
+            <h1 className="mt-4 font-display text-[3.4rem] leading-[1] text-ink">Open the <em>console</em></h1>
+            <p className="mt-4 text-ink/65">Sign in with your institution email or admin ID to review candidates, reports and integrity signals.</p>
 
             <div className="mt-9 space-y-5">
               <div>
-                <label htmlFor="admin-id" className="sx-mono mb-2 block text-[.68rem] uppercase tracking-[.16em] text-white/45">Email or admin ID</label>
+                <label htmlFor="admin-id" className="mb-2 block text-[.8rem] font-medium text-ink/75">Email or admin ID</label>
                 <input
                   id="admin-id"
                   type="text"
@@ -89,7 +89,7 @@ export default function AdminLogin({ credentials, onChange, error, loading, onSu
                 />
               </div>
               <div>
-                <label htmlFor="admin-password" className="sx-mono mb-2 block text-[.68rem] uppercase tracking-[.16em] text-white/45">Password</label>
+                <label htmlFor="admin-password" className="mb-2 block text-[.8rem] font-medium text-ink/75">Password</label>
                 <div className="relative">
                   <input
                     id="admin-password"
@@ -104,7 +104,7 @@ export default function AdminLogin({ credentials, onChange, error, loading, onSu
                     type="button"
                     onClick={() => setShow((v) => !v)}
                     aria-label={show ? 'Hide password' : 'Show password'}
-                    className="absolute right-2 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-lg text-white/40 hover:text-ivory"
+                    className="absolute right-2 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-lg text-ink/55 hover:text-ink"
                   >
                     {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
@@ -113,26 +113,26 @@ export default function AdminLogin({ credentials, onChange, error, loading, onSu
             </div>
 
             {error && (
-              <div role="alert" className="mt-5 rounded-xl border border-signal-red/30 bg-signal-red/10 px-4 py-3 text-sm text-red-200">
+              <div role="alert" className="mt-5 rounded-xl border border-signal-red/30 bg-signal-red/10 px-4 py-3 text-sm text-red-800">
                 {error}
               </div>
             )}
 
-            <button type="submit" disabled={loading} className="lx-btn-gold mt-8 flex h-12 w-full items-center justify-center gap-2 rounded-full text-[.92rem] disabled:opacity-60">
-              {loading ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-ink-950/30 border-t-ink-950" /> : <Lock className="h-4 w-4" />}
+            <button type="submit" disabled={loading} className="lx-btn-gold mt-8 flex h-12 w-full items-center justify-center gap-2 rounded-lg text-[.92rem] disabled:opacity-60">
+              {loading ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" /> : <Lock className="h-4 w-4" />}
               {loading ? 'Checking…' : 'Sign in to console'}
             </button>
-            <button type="button" onClick={() => void sso()} disabled={ssoBusy} className="lx-btn-glass mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-full text-[.88rem] disabled:opacity-60">
-              {ssoBusy ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" /> : <KeyRound className="h-4 w-4" aria-hidden="true" />} Sign in with your institution
+            <button type="button" onClick={() => void sso()} disabled={ssoBusy} className="lx-btn-glass mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-lg text-[.88rem] disabled:opacity-60">
+              {ssoBusy ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-ink/30 border-t-ink" /> : <KeyRound className="h-4 w-4" aria-hidden="true" />} Sign in with your institution
             </button>
-            {ssoMsg && <p role="status" className="mt-3 text-center text-[.8rem] text-white/65">{ssoMsg}</p>}
-            <button type="button" onClick={() => setForgot(true)} className="mt-4 block w-full text-center text-[.8rem] text-white/60 underline-offset-4 hover:text-ivory hover:underline">Forgot your password?</button>
-            <p className="sx-mono mt-5 text-center text-[.66rem] text-white/55">Recruiter accounts only · sessions are signed and expire</p>
+            {ssoMsg && <p role="status" className="mt-3 text-center text-[.8rem] text-ink/75">{ssoMsg}</p>}
+            <button type="button" onClick={() => setForgot(true)} className="mt-4 block w-full text-center text-[.8rem] text-ink/70 underline-offset-4 hover:text-ink hover:underline">Forgot your password?</button>
+            <p className="mt-5 text-center text-[.75rem] text-ink/55">Recruiter accounts only · sessions are signed and expire</p>
             {onEnterprise && (
-              <button type="button" onClick={onEnterprise} className="group mt-8 flex w-full items-center gap-4 rounded-2xl border border-volt/25 bg-volt/[.04] p-4 text-left transition hover:border-volt/50">
-                <span className="grid h-10 w-10 flex-none place-items-center rounded-xl bg-volt/15 text-volt"><Building2 className="h-5 w-5" /></span>
-                <span className="flex-1"><span className="block text-[.92rem] text-ivory">New college? Get Hirex Enterprise</span><span className="block text-[.78rem] text-white/45">2 recruiters · 500 students · from ₹20,000</span></span>
-                <ArrowRight className="h-4 w-4 text-white/40 transition group-hover:translate-x-0.5 group-hover:text-volt" />
+              <button type="button" onClick={onEnterprise} className="group mt-8 flex w-full items-center gap-4 rounded-xl border border-[#dcdce2] bg-white p-4 text-left transition hover:border-brand/50 hover:bg-[#f6f8ff]">
+                <span className="grid h-10 w-10 flex-none place-items-center rounded-full bg-brand text-white"><Building2 className="h-5 w-5" /></span>
+                <span className="flex-1"><span className="block text-[.92rem] text-ink">New college? Get Hirex Enterprise</span><span className="block text-[.78rem] text-ink/60">2 recruiters · 500 students · from ₹20,000</span></span>
+                <ArrowRight className="h-4 w-4 text-ink/55 transition group-hover:translate-x-0.5 group-hover:text-brand" />
               </button>
             )}
           </form>
@@ -140,68 +140,44 @@ export default function AdminLogin({ credentials, onChange, error, loading, onSu
         </div>
       </div>
 
-      {/* console preview */}
-      <div className="relative hidden overflow-hidden border-l border-white/[.06] bg-ink-900 lg:block">
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 opacity-[.35]"
-          style={{
-            backgroundImage: 'linear-gradient(rgba(237,234,227,.06) 1px, transparent 1px), linear-gradient(90deg, rgba(237,234,227,.06) 1px, transparent 1px)',
-            backgroundSize: '44px 44px',
-            maskImage: 'radial-gradient(ellipse at 60% 40%, #000 30%, transparent 75%)',
-            WebkitMaskImage: 'radial-gradient(ellipse at 60% 40%, #000 30%, transparent 75%)',
-          }}
-        />
-        <div aria-hidden="true" className="absolute -right-24 top-1/4 h-[420px] w-[420px] rounded-full bg-volt/[.07] blur-[120px]" />
-
-        <div className="relative flex h-full flex-col justify-between p-12">
-          <div className="sx-mono flex items-center gap-2 text-[.7rem] uppercase tracking-[.2em] text-white/40">
-            <span className="h-2 w-2 animate-pulse-ring rounded-full bg-volt" /> Hirex · recruiter console
+      {/* console preview on the blue sky */}
+      <MeadowStage
+        eyebrow={<><span className="h-2 w-2 animate-pulse-ring rounded-full bg-white" /> Hirex recruiter console</>}
+        points={CAPABILITIES.map((t) => <><Check className="mt-1 h-4 w-4 flex-none" aria-hidden="true" />{t}</>)}
+      >
+        {/* stylised section grid, as candidates appear in the console */}
+        <div aria-hidden="true" className="w-full max-w-[460px] rounded-xl bg-white p-5 text-ink shadow-[0_30px_80px_rgba(4,20,110,.35)]">
+          <div className="mb-3 flex items-center justify-between">
+            <span className="text-[.9rem] font-medium">Best score per section</span>
+            <span className="rounded bg-[#f1f1f4] px-1.5 py-0.5 text-[.62rem] font-medium uppercase tracking-wider text-ink/55">preview</span>
           </div>
-
-          {/* stylised section grid, as candidates appear in the console */}
-          <div className="mx-auto w-full max-w-[440px] rounded-2xl border border-white/10 bg-ink-950/70 p-5 shadow-2xl backdrop-blur">
-            <div className="mb-4 flex items-center justify-between">
-              <span className="text-[.85rem] text-ivory">Best score per section</span>
-              <span className="sx-mono text-[.62rem] uppercase tracking-wider text-white/30">preview</span>
+          {[
+            ['Asha K.', 'CSE', [82, 74, 91, null, 66, 78]],
+            ['Ravi M.', 'ECE', [58, 63, null, 47, null, 71]],
+            ['Meera S.', 'IT', [94, 88, 79, 85, 90, null]],
+          ].map(([name, dept, row]) => (
+            <div key={name as string} className="flex items-center gap-3 border-t border-[#ececef] py-3 first:border-t-0">
+              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-brand-soft text-[.68rem] font-semibold text-brand">{(name as string).slice(0, 1)}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[.84rem] font-medium">{name as string}</span>
+                <span className="block text-[.72rem] text-ink/50">{dept as string}</span>
+              </span>
+              <span className="flex gap-1">
+                {(row as (number | null)[]).map((v, i) => (
+                  <span
+                    key={i}
+                    className={`sx-mono grid h-7 w-8 place-items-center rounded-md text-[.66rem] font-medium ${
+                      v == null ? 'bg-[#f4f4f6] text-ink/30' : v >= 70 ? 'bg-brand-soft text-brand' : 'bg-[#fdf0d5] text-[#7a4b00]'
+                    }`}
+                  >
+                    {v ?? '–'}
+                  </span>
+                ))}
+              </span>
             </div>
-            {[
-              [82, 74, 91, null, 66, 78],
-              [58, 63, null, 47, null, 71],
-              [94, 88, 79, 85, 90, null],
-            ].map((row, r) => (
-              <div key={r} className="flex items-center gap-3 border-t border-white/[.05] py-3 first:border-t-0">
-                <span className="h-8 w-8 shrink-0 rounded-full border border-white/10 bg-ink-700" />
-                <span className="flex-1 space-y-1.5">
-                  <span className="block h-2 w-24 rounded-full bg-white/15" />
-                  <span className="block h-1.5 w-16 rounded-full bg-white/[.07]" />
-                </span>
-                <span className="flex gap-1">
-                  {row.map((v, i) => (
-                    <span
-                      key={i}
-                      className={`sx-mono grid h-7 w-8 place-items-center rounded-md border text-[.6rem] font-semibold ${
-                        v == null ? 'border-white/[.06] text-white/20' : v >= 70 ? 'border-white/10 text-volt' : 'border-white/10 text-signal-amber'
-                      }`}
-                    >
-                      {v ?? '–'}
-                    </span>
-                  ))}
-                </span>
-              </div>
-            ))}
-          </div>
-
-          <ul className="space-y-3">
-            {CAPABILITIES.map(([n, text]) => (
-              <li key={n} className="flex gap-4 text-[.88rem] text-white/60">
-                <span className="sx-mono pt-0.5 text-[.7rem] text-volt">{n}</span>
-                {text}
-              </li>
-            ))}
-          </ul>
+          ))}
         </div>
-      </div>
+      </MeadowStage>
     </div>
   );
 }

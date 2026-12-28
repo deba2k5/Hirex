@@ -19,15 +19,17 @@ export default {
 		},
 		extend: {
 			fontFamily: {
-				sans: ['"Inter Tight"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
-				display: ['"Inter Tight"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
-				serif: ['"Instrument Serif"', 'Georgia', 'serif'],
-				mono: ['"JetBrains Mono"', 'ui-monospace', 'monospace'],
+				// Hirex "Meadow": Geist for text, Newsreader (light) for headlines, Geist Mono for data.
+				sans: ['Geist', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+				display: ['Newsreader', 'Georgia', 'serif'],
+				serif: ['Newsreader', 'Georgia', 'serif'],
+				mono: ['"Geist Mono"', 'ui-monospace', 'monospace'],
 			},
 			colors: {
-				// Hirex "Signal": graphite ink, bone type, one volt signal colour.
-				// The champagne name is kept so every existing screen picks up volt.
+				// Hirex "Meadow": white paper, ink type, one blue. `ink` is the text colour; its numbered
+				// steps, `volt`, `champagne` and `ivory` belong to the previous dark page in landing/signal.
 				ink: {
+					DEFAULT: '#0b0b0f',
 					950: '#070708',
 					900: '#0c0c0e',
 					800: '#131316',
@@ -45,10 +47,27 @@ export default {
 					deep: '#8fbf0f',
 				},
 				ivory: '#edeae3',
+				/** light surfaces, from just off white to a hairline grey */
+				paper: {
+					50: '#fafafb',
+					100: '#f4f4f6',
+					200: '#ececf0',
+					300: '#e2e2e8',
+				},
+				/** the one accent: links, focus, selection, progress, "this is live" */
+				brand: {
+					DEFAULT: '#1b48e8',
+					deep: '#12319e',
+					night: '#0c2274',
+					soft: '#eef1fd',
+				},
+				/** status colours, dark enough to read as text on white */
 				signal: {
-					red: '#ff5a4e',
-					amber: '#ffb547',
-					blue: '#7aa7ff',
+					red: '#c62828',
+					// text-signal-amber reads on white; bg-signal-amber-fill is the brighter orange for bars and dots
+					amber: { DEFAULT: '#b45309', fill: '#e8853a' },
+					blue: '#0a7ea4',
+					green: '#0f7a45',
 				},
 				border: 'hsl(var(--border))',
 				input: 'hsl(var(--input))',
@@ -97,7 +116,11 @@ export default {
 			borderRadius: {
 				lg: 'var(--radius)',
 				md: 'calc(var(--radius) - 2px)',
-				sm: 'calc(var(--radius) - 4px)'
+				sm: 'calc(var(--radius) - 4px)',
+				// Meadow is crisp: large radii are pulled in so cards read as paper, not bubbles
+				xl: '10px',
+				'2xl': '12px',
+				'3xl': '16px'
 			},
 			keyframes: {
 				'accordion-down': {
@@ -129,9 +152,9 @@ export default {
 					to: { backgroundPosition: '-200% 0' }
 				},
 				'pulse-ring': {
-					'0%': { boxShadow: '0 0 0 0 rgba(200,255,46,.45)' },
-					'70%': { boxShadow: '0 0 0 10px rgba(200,255,46,0)' },
-					'100%': { boxShadow: '0 0 0 0 rgba(200,255,46,0)' }
+					'0%': { boxShadow: '0 0 0 0 rgba(27,72,232,.4)' },
+					'70%': { boxShadow: '0 0 0 10px rgba(27,72,232,0)' },
+					'100%': { boxShadow: '0 0 0 0 rgba(27,72,232,0)' }
 				}
 			},
 			animation: {

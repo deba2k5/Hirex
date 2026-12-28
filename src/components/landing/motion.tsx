@@ -57,7 +57,7 @@ export function SpotlightCard({
     <div
       ref={ref}
       onMouseMove={onMove}
-      className={`group relative isolate overflow-hidden rounded-3xl border border-white/[.08] bg-ink-900/70 transition-colors duration-500 hover:border-champagne/30 ${className}`}
+      className={`group relative isolate overflow-hidden rounded-xl border border-[#e4e4ea] bg-white transition-colors duration-300 hover:border-brand/35 ${className}`}
     >
       {photo && (
         <>
@@ -74,15 +74,14 @@ export function SpotlightCard({
               photo.tone === 'ivory' ? 'lx-tone-ivory' : 'lx-tone-gold'
             }`}
           />
-          <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0 bg-gradient-to-r from-ink-900/90 via-ink-900/40 to-transparent" />
-          <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0 bg-gradient-to-t from-ink-900/70 via-transparent to-transparent" />
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0 bg-gradient-to-r from-white/90 via-white/40 to-transparent" />
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0 bg-gradient-to-t from-white/70 via-transparent to-transparent" />
         </>
       )}
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0 bg-gradient-to-b from-white/[.04] to-transparent" />
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 z-[1] opacity-0 transition-opacity duration-500 group-hover:opacity-100"
-        style={{ background: 'radial-gradient(420px circle at var(--mx, 50%) var(--my, 0%), rgba(216,185,122,.14), transparent 60%)' }}
+        style={{ background: 'radial-gradient(420px circle at var(--mx, 50%) var(--my, 0%), rgba(27,72,232,.06), transparent 60%)' }}
       />
       <div className="relative z-10 h-full">{children}</div>
     </div>
@@ -102,13 +101,13 @@ export function SectionHeading({
 }) {
   return (
     <div className={center ? 'mx-auto max-w-2xl text-center' : 'max-w-2xl'}>
-      <p className={`mb-5 inline-flex items-center gap-3 text-[.72rem] font-semibold uppercase tracking-[.28em] text-champagne ${center ? 'justify-center' : ''}`}>
-        <span className="h-px w-8 bg-champagne/60" />
+      <p className={`mb-5 inline-flex items-center gap-3 text-[.72rem] font-semibold uppercase tracking-[.28em] text-brand ${center ? 'justify-center' : ''}`}>
+        <span className="h-px w-8 bg-brand/60" />
         {eyebrow}
-        {center && <span className="h-px w-8 bg-champagne/60" />}
+        {center && <span className="h-px w-8 bg-brand/60" />}
       </p>
-      <h2 className="font-display text-5xl leading-[1.02] tracking-tight text-ivory sm:text-6xl">{title}</h2>
-      {children && <p className="mt-6 text-lg leading-8 text-white/60">{children}</p>}
+      <h2 className="font-display text-5xl leading-[1.02] tracking-tight text-ink sm:text-6xl">{title}</h2>
+      {children && <p className="mt-6 text-lg leading-8 text-ink/70">{children}</p>}
     </div>
   );
 }

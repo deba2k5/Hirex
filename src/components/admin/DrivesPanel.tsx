@@ -6,7 +6,7 @@ import {
 } from '@/lib/placement';
 import { examsApi, type ScheduledExam } from '@/lib/scheduledExams';
 
-const field = 'h-10 w-full rounded-xl border border-white/10 bg-ink-950/70 px-3 text-[.85rem] text-ivory outline-none placeholder:text-white/30 focus:border-volt/60';
+const field = 'h-10 w-full rounded-xl border border-ink/[.12] bg-white px-3 text-[.85rem] text-ink outline-none placeholder:text-ink/45 focus:border-brand/60';
 const errText = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
 const pct = (v: number | null | undefined) => (typeof v === 'number' ? `${Math.round(v)}%` : '—');
 const day = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
@@ -23,7 +23,7 @@ function download(name: string, text: string) {
 
 function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
-    <button type="button" aria-pressed={on} onClick={onClick} className={`rounded-full border px-3 py-1 text-[.75rem] transition ${on ? 'border-volt/50 bg-volt/15 text-volt' : 'border-white/10 text-white/60 hover:border-white/25 hover:text-ivory'}`}>
+    <button type="button" aria-pressed={on} onClick={onClick} className={`rounded-full border px-3 py-1 text-[.75rem] transition ${on ? 'border-brand/50 bg-brand/15 text-brand' : 'border-ink/[.12] text-ink/70 hover:border-ink/25 hover:text-ink'}`}>
       {children}
     </button>
   );
@@ -68,12 +68,12 @@ function DriveForm({ initial, onSaved, onCancel }: { initial?: Drive; onSaved: (
     }
   };
 
-  const label = 'text-[.72rem] text-white/50';
+  const label = 'text-[.72rem] text-ink/65';
   return (
-    <form className="space-y-5 rounded-2xl border border-volt/25 bg-ink-900/80 p-6" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+    <form className="space-y-5 rounded-2xl border border-brand/25 bg-white p-6" onSubmit={(e) => { e.preventDefault(); void save(); }}>
       <div className="flex items-start justify-between gap-3">
-        <h3 className="text-lg text-ivory">{initial ? 'Edit drive' : 'New company drive'}</h3>
-        <button type="button" onClick={onCancel} aria-label="Close" className="grid h-8 w-8 place-items-center rounded-full border border-white/10 text-white/50 hover:text-ivory"><X className="h-4 w-4" /></button>
+        <h3 className="text-lg text-ink">{initial ? 'Edit drive' : 'New company drive'}</h3>
+        <button type="button" onClick={onCancel} aria-label="Close" className="grid h-8 w-8 place-items-center rounded-full border border-ink/[.12] text-ink/65 hover:text-ink"><X className="h-4 w-4" /></button>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2">
@@ -89,22 +89,22 @@ function DriveForm({ initial, onSaved, onCancel }: { initial?: Drive; onSaved: (
         <legend className={label}>Departments (none selected means all)</legend>
         <div className="mt-2 flex flex-wrap gap-1.5">
           {options.branches.length ? options.branches.map((b) => <Chip key={b} on={form.eligibility.branches.includes(b)} onClick={() => toggle('branches', b)}>{b}</Chip>)
-            : <span className="text-[.75rem] text-white/35">Import a roster to choose departments.</span>}
+            : <span className="text-[.75rem] text-ink/55">Import a roster to choose departments.</span>}
         </div>
       </fieldset>
       <fieldset>
         <legend className={label}>Batches (none selected means all)</legend>
         <div className="mt-2 flex flex-wrap gap-1.5">
           {options.batches.length ? options.batches.map((b) => <Chip key={b} on={form.eligibility.batches.includes(b)} onClick={() => toggle('batches', b)}>{b}</Chip>)
-            : <span className="text-[.75rem] text-white/35">No batches on the roster yet.</span>}
+            : <span className="text-[.75rem] text-ink/55">No batches on the roster yet.</span>}
         </div>
       </fieldset>
 
       <fieldset className="space-y-2">
         <legend className={label}>Stages: a student must reach every cutoff to be shortlisted</legend>
         {form.stages.map((s, i) => (
-          <div key={i} className="grid items-end gap-2 rounded-xl border border-white/[.08] bg-ink-950/50 p-3 sm:grid-cols-[2rem_10rem_minmax(0,1fr)_7rem_2.5rem]">
-            <span className="sx-mono pb-2.5 text-[.8rem] text-white/40">{i + 1}</span>
+          <div key={i} className="grid items-end gap-2 rounded-xl border border-ink/10 bg-white p-3 sm:grid-cols-[2rem_10rem_minmax(0,1fr)_7rem_2.5rem]">
+            <span className="sx-mono pb-2.5 text-[.8rem] text-ink/55">{i + 1}</span>
             <label className={label}>Type
               <select value={s.kind} onChange={(e) => setStage(i, e.target.value === 'exam' ? { kind: 'exam', examId: exams[0]?.id ?? '', cutoff: s.cutoff } : { kind: 'section', section: 'aptitude', cutoff: s.cutoff })} className={`${field} mt-1`}>
                 <option value="section">Practice section</option>
@@ -128,22 +128,22 @@ function DriveForm({ initial, onSaved, onCancel }: { initial?: Drive; onSaved: (
             <label className={label}>Cutoff %
               <input type="number" min={0} max={100} value={s.cutoff} onChange={(e) => setStage(i, { ...s, cutoff: Number(e.target.value) })} className={`${field} mt-1`} />
             </label>
-            <button type="button" disabled={form.stages.length === 1} onClick={() => set('stages', form.stages.filter((_, j) => j !== i))} aria-label={`Remove stage ${i + 1}`} className="grid h-10 w-10 place-items-center rounded-full text-white/40 hover:bg-signal-red/10 hover:text-signal-red disabled:opacity-30"><Trash2 className="h-4 w-4" /></button>
+            <button type="button" disabled={form.stages.length === 1} onClick={() => set('stages', form.stages.filter((_, j) => j !== i))} aria-label={`Remove stage ${i + 1}`} className="grid h-10 w-10 place-items-center rounded-full text-ink/55 hover:bg-signal-red/10 hover:text-signal-red disabled:opacity-30"><Trash2 className="h-4 w-4" /></button>
           </div>
         ))}
         {form.stages.length < 6 && (
-          <button type="button" onClick={() => set('stages', [...form.stages, { kind: 'section', section: 'english', cutoff: 60 }])} className="inline-flex items-center gap-1.5 text-[.8rem] text-white/60 hover:text-ivory"><Plus className="h-4 w-4" /> Add a stage</button>
+          <button type="button" onClick={() => set('stages', [...form.stages, { kind: 'section', section: 'english', cutoff: 60 }])} className="inline-flex items-center gap-1.5 text-[.8rem] text-ink/70 hover:text-ink"><Plus className="h-4 w-4" /> Add a stage</button>
         )}
       </fieldset>
 
       <label className={label}>Notes for the team (optional)
-        <textarea value={form.notes} onChange={(e) => set('notes', e.target.value)} rows={2} className="mt-1 w-full rounded-xl border border-white/10 bg-ink-950/70 px-3 py-2 text-[.85rem] text-ivory outline-none focus:border-volt/60" />
+        <textarea value={form.notes} onChange={(e) => set('notes', e.target.value)} rows={2} className="mt-1 w-full rounded-xl border border-ink/[.12] bg-white px-3 py-2 text-[.85rem] text-ink outline-none focus:border-brand/60" />
       </label>
 
-      {error && <p role="alert" className="text-[.82rem] text-red-200">{error}</p>}
+      {error && <p role="alert" className="text-[.82rem] text-red-800">{error}</p>}
       <div className="flex gap-2">
         <button type="submit" disabled={busy} className="lx-btn-gold inline-flex h-10 items-center gap-2 rounded-full px-5 text-[.82rem] disabled:opacity-40">{busy && <Loader className="h-4 w-4 animate-spin" />} {initial ? 'Save changes' : 'Create drive'}</button>
-        <button type="button" onClick={onCancel} className="h-10 px-4 text-[.82rem] text-white/55 hover:text-ivory">Cancel</button>
+        <button type="button" onClick={onCancel} className="h-10 px-4 text-[.82rem] text-ink/65 hover:text-ink">Cancel</button>
       </div>
     </form>
   );
@@ -155,7 +155,7 @@ function DecisionControl({ row, locked, onDecide }: { row: DriveCandidate; locke
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  if (locked) return row.decision ? <span className="text-[.72rem] text-white/40">By hand</span> : null;
+  if (locked) return row.decision ? <span className="text-[.72rem] text-ink/55">By hand</span> : null;
   const run = async (d: 'include' | 'exclude' | null) => {
     setBusy(true);
     setError('');
@@ -164,11 +164,11 @@ function DecisionControl({ row, locked, onDecide }: { row: DriveCandidate; locke
   if (open) {
     return (
       <form className="flex min-w-[240px] flex-col gap-1.5" onSubmit={(e) => { e.preventDefault(); void run(open); }}>
-        <input autoFocus value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} placeholder={open === 'include' ? 'Why include them?' : 'Why exclude them?'} aria-label="Reason" className="h-8 rounded-lg border border-white/10 bg-ink-950 px-2 text-[.78rem] text-ivory outline-none focus:border-volt/50" />
-        {error && <span role="alert" className="text-[.72rem] text-red-200">{error}</span>}
+        <input autoFocus value={note} onChange={(e) => setNote(e.target.value)} maxLength={1000} placeholder={open === 'include' ? 'Why include them?' : 'Why exclude them?'} aria-label="Reason" className="h-8 rounded-lg border border-ink/[.12] bg-white px-2 text-[.78rem] text-ink outline-none focus:border-brand/50" />
+        {error && <span role="alert" className="text-[.72rem] text-red-800">{error}</span>}
         <span className="flex gap-1.5">
-          <button type="submit" disabled={busy || !note.trim()} className="rounded-full bg-volt px-3 py-1 text-[.72rem] text-ink-950 disabled:opacity-40">{open === 'include' ? 'Include' : 'Exclude'}</button>
-          <button type="button" onClick={() => setOpen('')} className="px-2 text-[.72rem] text-white/50 hover:text-ivory">Cancel</button>
+          <button type="submit" disabled={busy || !note.trim()} className="rounded-full bg-brand px-3 py-1 text-[.72rem] text-white disabled:opacity-40">{open === 'include' ? 'Include' : 'Exclude'}</button>
+          <button type="button" onClick={() => setOpen('')} className="px-2 text-[.72rem] text-ink/65 hover:text-ink">Cancel</button>
         </span>
       </form>
     );
@@ -176,11 +176,11 @@ function DecisionControl({ row, locked, onDecide }: { row: DriveCandidate; locke
   return (
     <span className="flex items-center justify-end gap-1">
       {row.decision ? (
-        <button disabled={busy} onClick={() => void run(null)} title="Back to the automatic result" className="inline-flex items-center gap-1 rounded-full border border-white/10 px-2.5 py-1 text-[.72rem] text-white/60 hover:text-ivory"><RotateCcw className="h-3 w-3" /> Automatic</button>
+        <button disabled={busy} onClick={() => void run(null)} title="Back to the automatic result" className="inline-flex items-center gap-1 rounded-full border border-ink/[.12] px-2.5 py-1 text-[.72rem] text-ink/70 hover:text-ink"><RotateCcw className="h-3 w-3" /> Automatic</button>
       ) : (
         <>
-          {row.status !== 'shortlisted' && row.joined && <button onClick={() => setOpen('include')} aria-label={`Include ${row.email}`} title="Include by hand" className="grid h-7 w-7 place-items-center rounded-full text-white/40 hover:bg-volt/10 hover:text-volt"><UserCheck className="h-3.5 w-3.5" /></button>}
-          {row.status !== 'not_shortlisted' && <button onClick={() => setOpen('exclude')} aria-label={`Exclude ${row.email}`} title="Exclude by hand" className="grid h-7 w-7 place-items-center rounded-full text-white/40 hover:bg-signal-red/10 hover:text-signal-red"><UserX className="h-3.5 w-3.5" /></button>}
+          {row.status !== 'shortlisted' && row.joined && <button onClick={() => setOpen('include')} aria-label={`Include ${row.email}`} title="Include by hand" className="grid h-7 w-7 place-items-center rounded-full text-ink/55 hover:bg-brand/10 hover:text-brand"><UserCheck className="h-3.5 w-3.5" /></button>}
+          {row.status !== 'not_shortlisted' && <button onClick={() => setOpen('exclude')} aria-label={`Exclude ${row.email}`} title="Exclude by hand" className="grid h-7 w-7 place-items-center rounded-full text-ink/55 hover:bg-signal-red/10 hover:text-signal-red"><UserX className="h-3.5 w-3.5" /></button>}
         </>
       )}
     </span>
@@ -207,7 +207,7 @@ function DriveDetail({ id, onBack, onChanged }: { id: string; onBack: () => void
     try { await fn(); await load(); onChanged(); } catch (e) { setError(errText(e, 'Something went wrong.')); } finally { setBusy(''); }
   };
   const rows = useMemo(() => (data ? data.candidates.filter((c) => filter === 'all' || c.status === filter) : []), [data, filter]);
-  if (!data) return error ? <p role="alert" className="text-sm text-red-200">{error}</p> : <div className="flex justify-center py-16 text-white/50"><Loader className="h-5 w-5 animate-spin" /></div>;
+  if (!data) return error ? <p role="alert" className="text-sm text-red-800">{error}</p> : <div className="flex justify-center py-16 text-ink/65"><Loader className="h-5 w-5 animate-spin" /></div>;
   const { drive } = data;
   const counts = drive.counts!;
   const locked = drive.status === 'published';
@@ -216,76 +216,76 @@ function DriveDetail({ id, onBack, onChanged }: { id: string; onBack: () => void
 
   return (
     <div className="space-y-5">
-      <button onClick={onBack} className="inline-flex items-center gap-1.5 text-[.82rem] text-white/55 hover:text-ivory"><ArrowLeft className="h-4 w-4" /> All drives</button>
-      <section className="rounded-2xl border border-white/[.08] bg-ink-900/70 p-6">
+      <button onClick={onBack} className="inline-flex items-center gap-1.5 text-[.82rem] text-ink/65 hover:text-ink"><ArrowLeft className="h-4 w-4" /> All drives</button>
+      <section className="rounded-2xl border border-ink/10 bg-white p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <p className="sx-eyebrow text-[.62rem] text-volt">{drive.company}</p>
-            <h3 className="mt-1 text-2xl text-ivory">{drive.role}</h3>
-            <p className="mt-1 text-[.82rem] text-white/50">
+            <p className="sx-eyebrow text-[.62rem] text-brand">{drive.company}</p>
+            <h3 className="mt-1 text-2xl text-ink">{drive.role}</h3>
+            <p className="mt-1 text-[.82rem] text-ink/65">
               {[drive.ctc, drive.location, drive.deadline ? `closes ${day(drive.deadline)}` : ''].filter(Boolean).join(' · ') || 'No package or location set'}
             </p>
-            <p className="mt-2 text-[.78rem] text-white/45">
+            <p className="mt-2 text-[.78rem] text-ink/60">
               Eligible: {drive.eligibility.branches.length ? drive.eligibility.branches.join(', ') : 'all departments'} · {drive.eligibility.batches.length ? `batch ${drive.eligibility.batches.join(', ')}` : 'all batches'} · {typeof drive.eligibility.minCgpa === 'number' ? `CGPA ${drive.eligibility.minCgpa}+` : 'any CGPA'}
             </p>
             <div className="mt-3 flex flex-wrap gap-1.5">
-              {drive.stages.map((s, i) => <span key={i} className="rounded-full border border-white/10 px-3 py-1 text-[.72rem] text-white/70"><span className="sx-mono text-white/40">{i + 1}</span> {stageName(s)} · cutoff {s.cutoff}%</span>)}
+              {drive.stages.map((s, i) => <span key={i} className="rounded-full border border-ink/[.12] px-3 py-1 text-[.72rem] text-ink/75"><span className="sx-mono text-ink/55">{i + 1}</span> {stageName(s)} · cutoff {s.cutoff}%</span>)}
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
-            <button onClick={() => download(`${drive.company}-${drive.role}-candidates.csv`.replace(/[^\w.-]+/g, '_'), driveCsv(drive, rows))} className="inline-flex h-10 items-center gap-2 rounded-full border border-white/15 px-4 text-[.8rem] text-white/75 hover:border-white/30 hover:text-ivory"><Download className="h-4 w-4" /> Export {filter === 'all' ? '' : 'filtered '}CSV</button>
-            {!locked && <button onClick={() => setEditing(true)} className="inline-flex h-10 items-center gap-2 rounded-full border border-white/15 px-4 text-[.8rem] text-white/75 hover:border-white/30 hover:text-ivory"><Pencil className="h-4 w-4" /> Edit</button>}
+            <button onClick={() => download(`${drive.company}-${drive.role}-candidates.csv`.replace(/[^\w.-]+/g, '_'), driveCsv(drive, rows))} className="inline-flex h-10 items-center gap-2 rounded-full border border-ink/[.16] px-4 text-[.8rem] text-ink/80 hover:border-ink/30 hover:text-ink"><Download className="h-4 w-4" /> Export {filter === 'all' ? '' : 'filtered '}CSV</button>
+            {!locked && <button onClick={() => setEditing(true)} className="inline-flex h-10 items-center gap-2 rounded-full border border-ink/[.16] px-4 text-[.8rem] text-ink/80 hover:border-ink/30 hover:text-ink"><Pencil className="h-4 w-4" /> Edit</button>}
             {locked
-              ? <button disabled={Boolean(busy)} onClick={() => void act('reopen', () => drivesApi.reopen(drive.id))} className="inline-flex h-10 items-center gap-2 rounded-full border border-white/15 px-4 text-[.8rem] text-white/75 hover:text-ivory">{busy === 'reopen' ? <Loader className="h-4 w-4 animate-spin" /> : <RotateCcw className="h-4 w-4" />} Reopen</button>
+              ? <button disabled={Boolean(busy)} onClick={() => void act('reopen', () => drivesApi.reopen(drive.id))} className="inline-flex h-10 items-center gap-2 rounded-full border border-ink/[.16] px-4 text-[.8rem] text-ink/80 hover:text-ink">{busy === 'reopen' ? <Loader className="h-4 w-4 animate-spin" /> : <RotateCcw className="h-4 w-4" />} Reopen</button>
               : <button disabled={Boolean(busy) || !counts.shortlisted} onClick={() => { if (window.confirm(`Publish the shortlist of ${counts.shortlisted} students? It is frozen until you reopen the drive.${counts.pending ? ` ${counts.pending} students are still pending.` : ''}`)) void act('publish', () => drivesApi.publish(drive.id)); }} className="lx-btn-gold inline-flex h-10 items-center gap-2 rounded-full px-5 text-[.8rem] disabled:opacity-40">{busy === 'publish' ? <Loader className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />} Publish shortlist</button>}
           </div>
         </div>
-        {locked && drive.published && <p className="mt-4 inline-flex items-center gap-2 rounded-xl border border-volt/25 bg-volt/[.06] px-3 py-2 text-[.8rem] text-volt"><Lock className="h-3.5 w-3.5" /> Shortlist of {drive.published.count} published on {day(drive.published.at)}. Reopen to change it.</p>}
-        {drive.notes && <p className="mt-3 text-[.8rem] text-white/55">{drive.notes}</p>}
+        {locked && drive.published && <p className="mt-4 inline-flex items-center gap-2 rounded-xl border border-brand/25 bg-brand/[.06] px-3 py-2 text-[.8rem] text-brand"><Lock className="h-3.5 w-3.5" /> Shortlist of {drive.published.count} published on {day(drive.published.at)}. Reopen to change it.</p>}
+        {drive.notes && <p className="mt-3 text-[.8rem] text-ink/65">{drive.notes}</p>}
       </section>
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
         {([['Eligible', counts.eligible], ['Shortlisted', counts.shortlisted], ['Pending', counts.pending], ['Not shortlisted', counts.not_shortlisted], ['Not joined', counts.not_joined]] as Array<[string, number]>).map(([k, v]) => (
-          <div key={k} className="rounded-2xl border border-white/[.08] bg-ink-900/70 p-4"><p className="sx-eyebrow text-[.6rem] text-white/40">{k}</p><p className="sx-mono mt-1.5 text-2xl font-semibold text-ivory">{v}</p></div>
+          <div key={k} className="rounded-2xl border border-ink/10 bg-white p-4"><p className="sx-eyebrow text-[.6rem] text-ink/55">{k}</p><p className="mt-2 font-display text-[2.2rem] leading-none tabular-nums text-ink">{v}</p></div>
         ))}
       </div>
 
-      {error && <p role="alert" className="rounded-xl border border-signal-red/30 bg-signal-red/10 p-3 text-sm text-red-200">{error}</p>}
+      {error && <p role="alert" className="rounded-xl border border-signal-red/30 bg-signal-red/10 p-3 text-sm text-red-800">{error}</p>}
 
-      <section className="rounded-2xl border border-white/[.08] bg-ink-900/70 p-5">
+      <section className="rounded-2xl border border-ink/10 bg-white p-5">
         <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Filter candidates">
           {FILTERS.map(([k, l]) => <Chip key={k} on={filter === k} onClick={() => setFilter(k)}>{l}{k !== 'all' ? ` · ${counts[k]}` : ''}</Chip>)}
         </div>
         {rows.length === 0 ? (
-          <p className="mt-6 rounded-2xl border border-dashed border-white/10 p-8 text-center text-[.88rem] text-white/50">{counts.eligible ? 'No students in this group.' : 'No students meet the eligibility rules. Check the departments, batches and minimum CGPA, or import the roster.'}</p>
+          <p className="mt-6 rounded-2xl border border-dashed border-ink/[.12] p-8 text-center text-[.88rem] text-ink/65">{counts.eligible ? 'No students in this group.' : 'No students meet the eligibility rules. Check the departments, batches and minimum CGPA, or import the roster.'}</p>
         ) : (
           <div className="mt-4 overflow-x-auto">
             <table className="w-full min-w-[820px] text-left text-[.82rem]">
-              <thead className="text-[.72rem] text-white/40">
+              <thead className="text-[.72rem] text-ink/55">
                 <tr>
                   <th className="py-2 pr-3 font-normal">Student</th>
                   <th className="py-2 pr-3 font-normal">Department</th>
                   <th className="py-2 pr-3 text-right font-normal">CGPA</th>
-                  {drive.stages.map((s, i) => <th key={i} className="py-2 pr-3 text-right font-normal" title={stageName(s)}>Stage {i + 1} <span className="text-white/30">≥{s.cutoff}</span></th>)}
+                  {drive.stages.map((s, i) => <th key={i} className="py-2 pr-3 text-right font-normal" title={stageName(s)}>Stage {i + 1} <span className="text-ink/45">≥{s.cutoff}</span></th>)}
                   <th className="py-2 pr-3 font-normal">Status</th>
                   <th className="py-2 font-normal"><span className="sr-only">Decision</span></th>
                 </tr>
               </thead>
               <tbody>
                 {rows.map((r) => (
-                  <tr key={r.email} className="border-t border-white/[.06] align-top">
-                    <td className="py-2.5 pr-3"><p className="text-ivory">{r.name || r.email}</p><p className="text-[.72rem] text-white/40">{r.enrollmentNo ? `${r.enrollmentNo} · ` : ''}{r.email}</p></td>
-                    <td className="py-2.5 pr-3 text-white/70">{r.branch || '—'}</td>
-                    <td className="sx-mono py-2.5 pr-3 text-right text-white/75">{typeof r.cgpa === 'number' ? r.cgpa.toFixed(1) : '—'}</td>
+                  <tr key={r.email} className="border-t border-ink/[.08] align-top">
+                    <td className="py-2.5 pr-3"><p className="text-ink">{r.name || r.email}</p><p className="text-[.72rem] text-ink/55">{r.enrollmentNo ? `${r.enrollmentNo} · ` : ''}{r.email}</p></td>
+                    <td className="py-2.5 pr-3 text-ink/75">{r.branch || '—'}</td>
+                    <td className="sx-mono py-2.5 pr-3 text-right text-ink/80">{typeof r.cgpa === 'number' ? r.cgpa.toFixed(1) : '—'}</td>
                     {r.stages.map((s, i) => (
                       <td key={i} className="py-2.5 pr-3 text-right">
-                        <span className={`sx-mono ${s.result === 'pass' ? 'text-volt' : s.result === 'fail' ? 'text-white/45 line-through decoration-white/30' : 'text-white/30'}`}>{pct(s.pct)}</span>
+                        <span className={`sx-mono ${s.result === 'pass' ? 'text-brand' : s.result === 'fail' ? 'text-ink/60 line-through decoration-ink/45' : 'text-ink/45'}`}>{pct(s.pct)}</span>
                         <span className="sr-only">{s.result === 'pass' ? 'cleared' : s.result === 'fail' ? 'below cutoff' : 'not taken'}</span>
                       </td>
                     ))}
                     <td className="py-2.5 pr-3">
                       <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[.7rem] ${DRIVE_STATUS[r.status].tone}`}>{r.status === 'shortlisted' && <CheckCircle2 className="h-3 w-3" />}{DRIVE_STATUS[r.status].label}</span>
-                      {r.decision && <p className="mt-1 max-w-[220px] text-[.7rem] text-white/45">By hand: {r.decision.note}</p>}
+                      {r.decision && <p className="mt-1 max-w-[220px] text-[.7rem] text-ink/60">By hand: {r.decision.note}</p>}
                     </td>
                     <td className="py-2 text-right">
                       <DecisionControl row={r} locked={locked} onDecide={async (d, note) => { await drivesApi.decide(drive.id, r.email, d, note); await load(); onChanged(); }} />
@@ -299,7 +299,7 @@ function DriveDetail({ id, onBack, onChanged }: { id: string; onBack: () => void
       </section>
 
       {!locked && (
-        <button onClick={() => { if (window.confirm(`Delete the ${drive.company} drive? Students' results are not affected.`)) void act('delete', async () => { await drivesApi.remove(drive.id); onBack(); }); }} className="inline-flex items-center gap-1.5 text-[.78rem] text-white/40 hover:text-signal-red"><Trash2 className="h-3.5 w-3.5" /> Delete drive</button>
+        <button onClick={() => { if (window.confirm(`Delete the ${drive.company} drive? Students' results are not affected.`)) void act('delete', async () => { await drivesApi.remove(drive.id); onBack(); }); }} className="inline-flex items-center gap-1.5 text-[.78rem] text-ink/55 hover:text-signal-red"><Trash2 className="h-3.5 w-3.5" /> Delete drive</button>
       )}
     </div>
   );
@@ -318,33 +318,33 @@ export default function DrivesPanel() {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="max-w-xl text-[.85rem] text-white/50">A drive sets who may apply and the cutoff for each stage. Students are shortlisted automatically as their results come in, and you can include or exclude anyone with a reason.</p>
+        <p className="max-w-xl text-[.85rem] text-ink/65">A drive sets who may apply and the cutoff for each stage. Students are shortlisted automatically as their results come in, and you can include or exclude anyone with a reason.</p>
         {!creating && <button onClick={() => setCreating(true)} className="lx-btn-gold inline-flex h-10 items-center gap-2 rounded-full px-5 text-[.8rem]"><Plus className="h-4 w-4" /> New drive</button>}
       </div>
       {creating && <DriveForm onCancel={() => setCreating(false)} onSaved={(d) => { setCreating(false); void load(); setOpenId(d.id); }} />}
-      {error && <p role="alert" className="rounded-xl border border-signal-red/30 bg-signal-red/10 p-3 text-sm text-red-200">{error}</p>}
-      {!list ? <div className="flex justify-center py-16 text-white/50"><Loader className="h-5 w-5 animate-spin" /></div>
+      {error && <p role="alert" className="rounded-xl border border-signal-red/30 bg-signal-red/10 p-3 text-sm text-red-800">{error}</p>}
+      {!list ? <div className="flex justify-center py-16 text-ink/65"><Loader className="h-5 w-5 animate-spin" /></div>
         : list.length === 0 && !creating ? (
-          <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-white/10 p-12 text-center">
-            <Briefcase className="h-8 w-8 text-white/30" />
-            <p className="text-[.9rem] text-white/60">No drives yet. Create one for the next company visiting campus.</p>
+          <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-ink/[.12] p-12 text-center">
+            <Briefcase className="h-8 w-8 text-ink/45" />
+            <p className="text-[.9rem] text-ink/70">No drives yet. Create one for the next company visiting campus.</p>
           </div>
         ) : (
           <ul className="grid gap-3 md:grid-cols-2">
             {list.map((d) => (
               <li key={d.id}>
-                <button onClick={() => setOpenId(d.id)} className="w-full rounded-2xl border border-white/[.08] bg-ink-900/70 p-5 text-left transition hover:border-white/20">
+                <button onClick={() => setOpenId(d.id)} className="w-full rounded-2xl border border-ink/10 bg-white p-5 text-left transition hover:border-ink/20">
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <p className="sx-eyebrow text-[.6rem] text-volt">{d.company}</p>
-                      <p className="mt-1 text-[1.05rem] text-ivory">{d.role}</p>
-                      <p className="mt-0.5 text-[.75rem] text-white/45">{d.stages.length} stage{d.stages.length === 1 ? '' : 's'}{d.ctc ? ` · ${d.ctc}` : ''}{d.deadline ? ` · closes ${day(d.deadline)}` : ''}</p>
+                      <p className="sx-eyebrow text-[.6rem] text-brand">{d.company}</p>
+                      <p className="mt-1 text-[1.05rem] text-ink">{d.role}</p>
+                      <p className="mt-0.5 text-[.75rem] text-ink/60">{d.stages.length} stage{d.stages.length === 1 ? '' : 's'}{d.ctc ? ` · ${d.ctc}` : ''}{d.deadline ? ` · closes ${day(d.deadline)}` : ''}</p>
                     </div>
-                    <span className={`rounded-full px-2.5 py-1 text-[.68rem] ${d.status === 'published' ? 'bg-volt/15 text-volt' : 'bg-white/[.06] text-white/60'}`}>{d.status === 'published' ? 'Published' : 'Open'}</span>
+                    <span className={`rounded-full px-2.5 py-1 text-[.68rem] ${d.status === 'published' ? 'bg-brand/15 text-brand' : 'bg-paper-100 text-ink/70'}`}>{d.status === 'published' ? 'Published' : 'Open'}</span>
                   </div>
                   {d.counts && (
-                    <p className="mt-4 text-[.78rem] text-white/55">
-                      <span className="sx-mono text-ivory">{d.counts.shortlisted}</span> shortlisted · <span className="sx-mono">{d.counts.pending}</span> pending · <span className="sx-mono">{d.counts.eligible}</span> eligible
+                    <p className="mt-4 text-[.78rem] text-ink/65">
+                      <span className="sx-mono text-ink">{d.counts.shortlisted}</span> shortlisted · <span className="sx-mono">{d.counts.pending}</span> pending · <span className="sx-mono">{d.counts.eligible}</span> eligible
                     </p>
                   )}
                 </button>
