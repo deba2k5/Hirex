@@ -1,5 +1,7 @@
 import { useCallback, useState } from 'react';
 import AccountLinks from '@/components/auth/AccountLinks';
+import CompleteProfile from '@/components/auth/CompleteProfile';
+import { accountApi } from '@/lib/account';
 import { accountLinkParams } from '@/lib/account';
 import RecruiterPortal from '@/components/RecruiterPortal';
 import AuthGate from '@/components/auth/AuthGate';
@@ -28,7 +30,10 @@ const Index = () => {
   const { profile: candidateProfile, loading: authLoading, refreshProfile } = useAuthProfile();
 
   const handleCandidateLogout = () => {
+    const viaAuth0 = Boolean(candidateProfile?.auth0);
     clearToken();
+    // end the Auth0 session too, so the next person at a shared computer is not signed straight back in
+    if (viaAuth0) return accountApi.auth0Logout();
     setShowAuth(false);
     refreshProfile();
   };
@@ -95,6 +100,9 @@ const Index = () => {
     // an institution recruiter's session survives a reload
     if (candidateProfile?.role === 'recruiter') {
       return <RecruiterPortal onBack={handleAdminLogout} />;
+    }
+    if (candidateProfile?.profileComplete === false) {
+      return <CompleteProfile profile={candidateProfile} onSaved={() => void refreshProfile()} onSignOut={handleCandidateLogout} />;
     }
     if (candidateProfile) {
       return <CandidateFlow onBack={handleCandidateLogout} />;

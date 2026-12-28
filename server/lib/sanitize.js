@@ -15,6 +15,9 @@ export function toUserDto(userDoc) {
     // accounts created before verification existed count as verified
     emailVerified: userDoc.emailVerified !== false,
     sso: Boolean(userDoc.sso?.sub),
+    auth0: Boolean(userDoc.auth0?.sub),
+    // Auth0 sign-ups arrive without these and fill them in once before their first exam
+    profileComplete: userDoc.role !== 'candidate' || Boolean(userDoc.year && userDoc.department && userDoc.enrollmentNo),
     proUntil: userDoc.proUntil && new Date(userDoc.proUntil) > new Date() ? new Date(userDoc.proUntil).toISOString() : null,
   };
 }
