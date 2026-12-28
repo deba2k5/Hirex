@@ -148,6 +148,7 @@ GitHub Actions runs lint, type-checking, server syntax checks, a production buil
 - `Dockerfile` and `docker-compose.yml` support container deployments.
 - `docs/DEVOPS.md` covers monitoring and infrastructure.
 - `docs/SCHEDULED_EXAMS.md` covers exam mail and scheduling configuration.
+- `docs/PLACEMENT.md` covers the placement cell dashboard and roster import.
 - `docs/PAYMENTS.md` covers Razorpay setup.
 
 Set strong secrets, restrict access to `/metrics`, configure a private database, and decide how long recordings, snapshots, and reports should be retained before deploying with real candidates.
