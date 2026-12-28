@@ -56,16 +56,19 @@ the reason:
 
 ## Retention
 
-- **Organization setting:** an organization sets how many days to keep recordings and snapshots after an
-  attempt ends, under **Institution → Data retention** (`PUT /api/org/retention`, audited as
+- **Organization setting:** an organization sets how many days to keep recordings, snapshots and face
+  templates after an attempt ends, under **Institution → Data retention** (`PUT /api/org/retention`, audited as
   `org.retention_change`).
-- **Candidates outside an organization:** they follow `RETENTION_RECORDINGS_DAYS` and
-  `RETENTION_SNAPSHOTS_DAYS`.
+- **Candidates outside an organization:** they follow `RETENTION_RECORDINGS_DAYS`,
+  `RETENTION_SNAPSHOTS_DAYS` and `RETENTION_FACE_DAYS`.
+- **Face templates:** the period counts from the candidate's last finished attempt, or from enrollment if they
+  never sat one. A template is never removed while an attempt is open. Removing it sets the candidate back to
+  `enrollmentStatus: 'pending'`, so they enroll again before their next exam.
 - **No setting:** files are kept until the account is deleted.
 - **When it runs:** the scheduler tick runs the purge at most once an hour across all replicas
   (`schedulerLocks` id `retention`).
 - **What it removes:** the GridFS files, after which the rows keep `fileId: null` and a `mediaPurgedAt` or
-  `snapshotPurgedAt` time. Scores, answers and reports stay.
+  `snapshotPurgedAt` time, and the face template documents. Scores, answers and reports stay.
 - **Repeat runs are safe:** a purged row has nothing left to remove, so running it again does nothing.
 - **Tenant-scoped:** each organization is purged by its own setting, and its own candidates only.
 - **Audited:** every run that removes something writes a `retention.purge` event for that organization, with

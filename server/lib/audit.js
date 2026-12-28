@@ -11,7 +11,7 @@ const SENSITIVE = /pass(word)?|secret|token|hash|key|answer|correct|response|emb
 // "code" is sensitive as a suffix (joinCode, institutionCode, submitted code), but these exact keys are useful
 const ALLOWED = new Set(['score', 'scoreBefore', 'scoreAfter', 'status', 'mode', 'title', 'reason', 'decision']);
 // counts and settings whose names look sensitive: kept only while they hold a number (or nothing)
-const NUMERIC_ONLY = new Set(['recordings', 'snapshots', 'recordingsDays', 'snapshotsDays']);
+const NUMERIC_ONLY = new Set(['recordings', 'snapshots', 'faces', 'recordingsDays', 'snapshotsDays', 'faceDays']);
 
 /** A bounded, secret-free copy of an action's before/after details. */
 export function safeSummary(value, depth = 0) {

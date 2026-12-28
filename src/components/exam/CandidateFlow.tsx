@@ -5,13 +5,14 @@ import ExamRunner from './ExamRunner';
 import ExamReportsPage from './ExamReportsPage';
 import ExamReport from './ExamReport';
 import FaceCheckStep from './FaceCheckStep';
+import SystemCheck from './SystemCheck';
 import ConsentGate from '@/components/privacy/ConsentGate';
 
 interface CandidateFlowProps {
   onBack: () => void;
 }
 
-type Step = 'select_company' | 'face_check' | 'exam' | 'reports' | 'report';
+type Step = 'select_company' | 'face_check' | 'exam' | 'reports' | 'report' | 'system_check';
 
 /** Orchestrates company selection -> continuously-proctored exam. */
 const CandidateFlow = ({ onBack }: CandidateFlowProps) => {
@@ -33,6 +34,7 @@ const CandidateFlow = ({ onBack }: CandidateFlowProps) => {
       <CompanySelect
         onBack={onBack}
         onReports={() => setStep('reports')}
+        onSystemCheck={() => setStep('system_check')}
         onOpenReport={(id) => {
           setSessionId(id);
           setStep('report');
@@ -44,6 +46,8 @@ const CandidateFlow = ({ onBack }: CandidateFlowProps) => {
       />
     );
   }
+
+  if (step === 'system_check') return <SystemCheck onBack={() => setStep('select_company')} />;
 
   if (step === 'face_check' && sessionId) {
     // the notices come before any camera or microphone is opened

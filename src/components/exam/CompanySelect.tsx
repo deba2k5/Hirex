@@ -17,6 +17,8 @@ interface CompanySelectProps {
   onSessionReady: (sessionId: string) => void;
   onBack: () => void;
   onReports: () => void;
+  /** opens the pre-test camera, mic, screen-share and connection check */
+  onSystemCheck?: () => void;
   onOpenReport?: (sessionId: string) => void;
 }
 
@@ -132,7 +134,7 @@ function Ring({ value, size = 132 }: { value: number; size?: number }) {
 }
 
 /** The candidate's home: pick a section to begin. Each section has its own questions and timer. */
-const CompanySelect = ({ onSessionReady, onBack, onReports, onOpenReport }: CompanySelectProps) => {
+const CompanySelect = ({ onSessionReady, onBack, onReports, onOpenReport, onSystemCheck }: CompanySelectProps) => {
   const { profile } = useAuthProfile();
   const [billingOpen, setBillingOpen] = useState(false);
   const [starting, setStarting] = useState<Section | null>(null);
@@ -223,6 +225,7 @@ const CompanySelect = ({ onSessionReady, onBack, onReports, onOpenReport }: Comp
           : payEnabled && <HeaderButton onClick={() => setUpgrade({ open: true })}><span className="text-volt">Go Pro</span></HeaderButton>}
         <HeaderButton onClick={() => setBillingOpen(true)}>Payments</HeaderButton>
         <HeaderButton onClick={onReports}>My reports</HeaderButton>
+        {onSystemCheck && <HeaderButton onClick={onSystemCheck}>System check</HeaderButton>}
         <HeaderButton onClick={() => setPrivacyOpen(true)}>Your data</HeaderButton>
         <HeaderButton onClick={onBack}>Log out</HeaderButton>
       </AppHeader>

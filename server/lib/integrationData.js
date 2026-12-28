@@ -4,6 +4,7 @@
 import { ObjectId } from 'mongodb';
 import { examScope, studentScope } from './orgs.js';
 import { examEnd, examPhase } from './scheduler.js';
+import { countingFlags } from './flags.js';
 
 const DONE = ['submitted', 'auto_submitted'];
 export const MAX_LIMIT = 200;
@@ -75,7 +76,7 @@ export async function examCandidates(db, req, examId, { status, limit, offset } 
     .find({ role: 'candidate', ...orgScope, ...(exam.audience?.mode === 'selected' ? { _id: { $in: exam.audience.userIds ?? [] } } : {}) })
     .project({ email: 1, displayName: 1, department: 1, enrollmentNo: 1 }).sort({ _id: 1 }).toArray();
   const sessions = await db.collection('examSessions').find({ scheduledExamId: exam._id }).project({ userId: 1, status: 1, startedAt: 1, endedAt: 1, scheduledScore: 1, scheduledMax: 1, scheduledPct: 1 }).toArray();
-  const flags = sessions.length ? await db.collection('violations').aggregate([{ $match: { sessionId: { $in: sessions.map((s) => s._id) } } }, { $group: { _id: '$sessionId', n: { $sum: 1 } } }]).toArray() : [];
+  const flags = sessions.length ? await db.collection('violations').aggregate([{ $match: countingFlags({ sessionId: { $in: sessions.map((s) => s._id) } }) }, { $group: { _id: '$sessionId', n: { $sum: 1 } } }]).toArray() : [];
   const fBy = new Map(flags.map((f) => [String(f._id), f.n]));
   const sBy = new Map(sessions.map((s) => [String(s.userId), s]));
   let rows = users.map((u) => {

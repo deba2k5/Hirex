@@ -29,6 +29,7 @@ interface SessionInfo {
   section?: string | null;
   examTitle?: string | null;
   deadlineAt?: string | null;
+  roundStartedAt?: string | null;
   serverNow?: string;
 }
 
@@ -283,7 +284,8 @@ const ExamRunner = ({ sessionId, onExamComplete }: ExamRunnerProps) => {
     setQuestionsReady(false);
     Promise.all([
       fetchSessionQuestions(sessionId, session.currentRound),
-      session.currentRound === 'scheduled' ? fetchSavedAnswers(sessionId) : Promise.resolve({}),
+      // saved answers come back after a reload or a lost connection, in practice sections too
+      fetchSavedAnswers(sessionId),
     ])
       .then(([rows, saved]) => {
         if (cancelled) return;
@@ -306,10 +308,12 @@ const ExamRunner = ({ sessionId, onExamComplete }: ExamRunnerProps) => {
   };
 
   // scheduled exams save as the candidate types (only the answered questions)
+  const autosaveRound = (session?.currentRound ?? 'scheduled') as RoundName;
   const autosave = useCallback(async (answers: Record<string, string>) => {
-    const rows = Object.entries(answers).map(([questionId, answer]) => ({ questionId, round: 'scheduled' as RoundName, answer, score: 0 }));
+    // the server scores each answer itself; any score sent from here is ignored
+    const rows = Object.entries(answers).map(([questionId, answer]) => ({ questionId, round: autosaveRound, answer, score: 0 }));
     await submitRoundResponses(sessionId, rows);
-  }, [sessionId]);
+  }, [sessionId, autosaveRound]);
 
   const handleRoundSubmit = async (round: RoundName, result: { score: number; pct: number; answers: Record<string, string>; questionScores?: Record<string, number> }) => {
     if (round === 'scheduled') setSubmitting(true);
@@ -405,7 +409,7 @@ const ExamRunner = ({ sessionId, onExamComplete }: ExamRunnerProps) => {
     );
   }
 
-  const durationMin =
+  const sectionMin =
     session.currentRound === 'scheduled'
       ? Math.max(0.05, ((session.deadlineAt ? new Date(session.deadlineAt).getTime() : Date.now()) - (Date.now() + clockSkew.current)) / 60_000)
       : session.currentRound === 'english'
@@ -425,6 +429,11 @@ const ExamRunner = ({ sessionId, onExamComplete }: ExamRunnerProps) => {
       : session.currentRound === 'personal'
         ? durations.personalDurationMin
         : durations.hrDurationMin;
+  // practice: count down from when this round began (server time), so resuming does not restart the clock
+  const roundStart = session.roundStartedAt ? new Date(session.roundStartedAt).getTime() : null;
+  const durationMin = session.currentRound === 'scheduled' || !roundStart
+    ? sectionMin
+    : Math.max(0.05, sectionMin - (Date.now() + clockSkew.current - roundStart) / 60_000);
 
   // the voice interview lays out its own camera tile, title and end control
   const isInterview = session.currentRound === 'technical_interview';
@@ -502,6 +511,8 @@ const ExamRunner = ({ sessionId, onExamComplete }: ExamRunnerProps) => {
         title={ROUND_TITLES[session.currentRound]}
         durationMin={durationMin}
         questions={questions}
+        initialAnswers={savedAnswers}
+        onAutosave={autosave}
         onSubmit={(result) => handleRoundSubmit(session.currentRound as RoundName, result)}
       />}
     </div>
