@@ -92,6 +92,7 @@ export async function ensureIndexes(db) {
     ['codeTests', { key: 1 }, { unique: true }],
     ['codeAssist', { sessionId: 1, questionId: 1 }],
     ['codeSubmissions', { sessionId: 1, questionId: 1 }],
+    ['codeReplays', { sessionId: 1, questionId: 1, language: 1, start: 1, seq: 1 }, { unique: true }],
     ['violations', { sessionId: 1, createdAt: 1 }],
     ['voiceInterviewResponses', { sessionId: 1, createdAt: 1 }],
     ['speakingRecordings', { sessionId: 1 }],

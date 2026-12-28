@@ -8,6 +8,7 @@ import { ensureTests } from '../lib/codeTests.js';
 import { SUPPORTED, fixEscapes, normalizeOutput, runCode, withHarness } from '../lib/runner.js';
 import { log } from '../lib/logger.js';
 import { questionInSession, sessionOpen } from '../lib/sessionAccess.js';
+import { cleanEvents, MAX_CHUNKS, MAX_SPAN_MS } from '../lib/codeReplay.js';
 
 const router = express.Router();
 const ASSIST_LIMIT = 2000; // credits (~tokens) per question, as shown in the exam UI
@@ -145,6 +146,32 @@ router.post('/judge', requireAuth, asyncHandler(async (req, res) => {
     },
     results,
   });
+}));
+
+/* ----------------------------------------------------------------- POST /api/code/replay */
+// The editor's edits, sent in chunks while the attempt is open, so a reviewer can replay how the code was written.
+// A chunk is identified by its recorder start and sequence number, so a retried request does not store it twice.
+router.post('/replay', requireAuth, asyncHandler(async (req, res) => {
+  const { sessionId, questionId, language, start, seq } = req.body ?? {};
+  if (!SUPPORTED.includes(language) || !Number.isInteger(seq) || seq < 0 || seq > 100_000 || !Number.isFinite(start)) return res.status(400).json({ error: 'invalid_input' });
+  const startAt = new Date(start);
+  if (Math.abs(Date.now() - +startAt) > MAX_SPAN_MS + 3600e3) return res.status(400).json({ error: 'invalid_input', detail: 'The recorder clock is out of range.' });
+  const clean = cleanEvents(req.body?.events);
+  if (!clean) return res.status(400).json({ error: 'invalid_input', detail: 'Malformed edit events.' });
+  if (limited(`r${req.userId}`, 60)) return res.status(429).json({ error: 'rate_limited' });
+  const db = await getDb();
+  const session = await ownedSession(db, req, sessionId);
+  if (!session) return res.status(404).json({ error: 'session_not_found' });
+  if (!sessionOpen(session)) return res.status(409).json({ error: 'session_closed' });
+  const q = oid(questionId) ? await db.collection('questionBank').findOne({ _id: oid(questionId) }, { projection: { round: 1, companyId: 1, sessionId: 1, qtype: 1 } }) : null;
+  if (!q || !questionInSession(session, q)) return res.status(404).json({ error: 'question_not_found' });
+  const replays = db.collection('codeReplays');
+  const key = { sessionId: session._id, questionId: q._id, language, start: startAt, seq };
+  if (!(await replays.findOne(key, { projection: { _id: 1 } }))) {
+    if (await replays.countDocuments({ sessionId: session._id, questionId: q._id, language }) >= MAX_CHUNKS) return res.status(413).json({ error: 'too_large' });
+  }
+  await replays.updateOne(key, { $setOnInsert: { ...key, userId: session.userId, events: clean.events, stats: clean.stats, createdAt: new Date() } }, { upsert: true });
+  res.json({ ok: true });
 }));
 
 /* ----------------------------------------------------------------- POST /api/code/assist */

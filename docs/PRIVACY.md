@@ -25,13 +25,21 @@ handles requests. Have the notices below reviewed before a pilot.
 - Candidates can change their choices under **Your data**. Withdrawing stops new recordings, snapshots and
   face enrollment. Data already stored follows the retention period, or goes when the account is deleted.
 
+### Code edit history
+
+The coding editor records each edit (typed, pasted, deleted, undone) while the attempt is open, so a reviewer can
+replay how a program was written (`docs/CODE_CHECKS.md`). It records only what happens in the editor: no
+keystrokes elsewhere, no clipboard contents that are not pasted into the editor. It is part of the answer, like the
+code itself, so it needs no separate consent; the editor says that edits are recorded. It is stored in
+`codeReplays`, included in the export, and deleted with the attempt.
+
 ## Export
 
 **Your data → Download my data** (`GET /api/privacy/export`) returns one JSON file with:
 
 - the account (without the password hash)
 - consent records and the face description
-- every attempt, with its answers, code submissions and assistant chats
+- every attempt, with its answers, code submissions, code edit history and assistant chats
 - CVs, proctoring flags, assistive-technology events, voice transcripts and face checks
 - review requests and payments
 
