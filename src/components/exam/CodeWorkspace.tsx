@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import CodeMirror from '@uiw/react-codemirror';
+import CodeMirror, { EditorView } from '@uiw/react-codemirror';
 import { python } from '@codemirror/lang-python';
 import { cpp } from '@codemirror/lang-cpp';
 import { java } from '@codemirror/lang-java';
@@ -7,6 +7,7 @@ import { createTheme } from '@uiw/codemirror-themes';
 import { tags as t } from '@lezer/highlight';
 import { Bot, Bug, Check, CheckCircle2, ChevronDown, Clock, Copy, Loader2, Lock, Play, RotateCcw, Send, Sparkles, XCircle, Zap } from 'lucide-react';
 import { apiGet, apiPost } from '@/lib/api';
+import { CodeRecorder, type Target } from '@/lib/codeRecorder';
 import type { QuestionBankRow } from '@/lib/examRounds';
 
 /* ------------------------------------------------------------------ editor theme */
@@ -128,6 +129,28 @@ const CodeWorkspace = ({ sessionId, title, durationMin, questions, onSubmit }: P
   const judgedHere = q ? judged[q.id] : undefined;
   const dirty = !!judgedHere && (judgedHere.code !== code || judgedHere.language !== language);
 
+  // Edit recording for code replay. The target is set during render so the editor's own sync on a question or
+  // language switch (which runs in the editor's effect, before ours) is filed under the new question.
+  const recorderRef = useRef<CodeRecorder | null>(null);
+  const targetRef = useRef<Target | null>(null);
+  targetRef.current = q ? { questionId: q.id, language } : null;
+  useEffect(() => {
+    const r = new CodeRecorder(sessionId);
+    recorderRef.current = r;
+    const exit = () => r.flushOnExit();
+    window.addEventListener('pagehide', exit);
+    return () => {
+      window.removeEventListener('pagehide', exit);
+      r.flushOnExit();
+      r.stop();
+      if (recorderRef.current === r) recorderRef.current = null;
+    };
+  }, [sessionId]);
+  const recordEdits = useMemo(() => EditorView.updateListener.of((u) => {
+    const t = targetRef.current;
+    if (t) recorderRef.current?.onUpdate(u, t);
+  }), []);
+
   useEffect(() => {
     if (q && !langs.includes(language)) setLanguage(langs[0] ?? 'Python');
   }, [q, langs, language]);
@@ -174,6 +197,7 @@ const CodeWorkspace = ({ sessionId, title, durationMin, questions, onSubmit }: P
 
   const judge = useCallback(
     async (question: QuestionBankRow, lang: Lang, src: string, samplesOnly: boolean): Promise<Judged> => {
+      await recorderRef.current?.flush().catch(() => {});
       const r = await apiPost<{ passed: number; total: number; fraction: number; results: CaseResult[] }>('/api/code/judge', {
         sessionId,
         questionId: question.id,
@@ -464,7 +488,7 @@ const CodeWorkspace = ({ sessionId, title, durationMin, questions, onSubmit }: P
               <CodeMirror
                 value={code}
                 onChange={setCode}
-                extensions={[LANG_EXT[language]]}
+                extensions={[LANG_EXT[language], recordEdits]}
                 theme={luxeTheme}
                 height="440px"
                 basicSetup={{ lineNumbers: true, foldGutter: false, highlightActiveLine: true, autocompletion: true, bracketMatching: true, closeBrackets: true, indentOnInput: true }}
@@ -472,7 +496,7 @@ const CodeWorkspace = ({ sessionId, title, durationMin, questions, onSubmit }: P
                 aria-label={`Solution in ${language}`}
               />
               <div className="flex items-center justify-between border-t border-white/10 px-4 py-2 text-[.7rem] text-white/35">
-                <span>{code.split('\n').length} lines · {language}</span>
+                <span>{code.split('\n').length} lines · {language} · <span title="Typing, pasting and deleting in this editor are recorded so a reviewer can replay how your code was written.">edits are recorded for review</span></span>
                 <span>{judgedHere ? (dirty ? 'Edited since last submission' : `Submitted · ${judgedHere.passed}/${judgedHere.total} tests`) : 'Not submitted yet'}</span>
               </div>
             </div>

@@ -55,9 +55,10 @@ me.get('/export', asyncHandler(async (req, res) => {
   const sessions = await db.collection('examSessions').find({ userId }).toArray();
   const sessionIds = sessions.map((s) => s._id);
   const bySession = (name, projection) => db.collection(name).find({ sessionId: { $in: sessionIds } }, projection ? { projection } : {}).toArray();
-  const [responses, codeSubmissions, assistantChats, cvs, violations, voice, speaking, faceGate, reviewRequests, assistive, payments, consent, face, recordingFiles] = await Promise.all([
+  const [responses, codeSubmissions, codeReplays, assistantChats, cvs, violations, voice, speaking, faceGate, reviewRequests, assistive, payments, consent, face, recordingFiles] = await Promise.all([
     bySession('examResponses'),
     bySession('codeSubmissions'),
+    bySession('codeReplays'),
     bySession('codeAssist'),
     bySession('candidateCvs'),
     bySession('violations'),
@@ -87,6 +88,7 @@ me.get('/export', asyncHandler(async (req, res) => {
     sessions,
     answers: responses,
     codeSubmissions,
+    codeEditHistory: codeReplays,
     assistantChats,
     cvs,
     proctoringFlags: violations,

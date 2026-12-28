@@ -11,6 +11,7 @@ import { cleanNote } from '../lib/flags.js';
 import { fixEscapes } from '../lib/runner.js';
 import { filterStudents } from '../lib/placement.js';
 import { compareBatch, HIGH, MEDIUM, pairEvidence, REPORT_FROM } from '../lib/codeSimilarity.js';
+import { buildTimeline, summarize } from '../lib/codeReplay.js';
 import { loadStudents } from './placement.js';
 
 export const codeCheckRoutes = express.Router();
@@ -174,4 +175,64 @@ codeCheckRoutes.post('/questions/:id/pair/decision', asyncHandler(async (req, re
     note: note || undefined,
   });
   res.json({ review: { decision, note, at: now } });
+}));
+
+/* ----------------------------------------------------------------- code replay */
+
+const pct = (part, whole) => (whole ? Math.round((part / whole) * 100) : 0);
+
+/** Every student's latest submission for a question, with totals from its edit recording. */
+codeCheckRoutes.get('/questions/:id/submissions', asyncHandler(async (req, res) => {
+  const qid = oid(req.params.id);
+  if (!qid) return res.status(400).json({ error: 'invalid_id' });
+  const db = await getDb();
+  const q = await questionFor(db, qid);
+  if (!q) return res.status(404).json({ error: 'not_found' });
+  const students = await scopedStudents(db, req);
+  const byId = new Map(students.map((s) => [s.id, s]));
+  const subs = await latestSubmissions(db, qid, students.map((s) => oid(s.id)));
+  const totals = subs.length ? await db.collection('codeReplays').aggregate([
+    { $match: { questionId: qid, sessionId: { $in: subs.map((s) => s.sessionId) } } },
+    { $group: {
+      _id: { s: '$sessionId', l: '$language' }, chunks: { $sum: 1 },
+      typed: { $sum: '$stats.typed' }, pasted: { $sum: '$stats.pasted' }, pastes: { $sum: '$stats.bigPastes' },
+      largestPaste: { $max: '$stats.largestPaste' }, activeMs: { $sum: '$stats.activeMs' },
+    } },
+  ]).toArray() : [];
+  const byKey = new Map(totals.map((t) => [`${t._id.s}:${t._id.l}`, t]));
+  const rows = subs.map((s) => {
+    const st = byId.get(String(s.userId));
+    const t = byKey.get(`${s.sessionId}:${s.language}`);
+    return {
+      submissionId: String(s._id), sessionId: String(s.sessionId), userId: String(s.userId), name: st?.name ?? '', email: st?.email ?? '', branch: st?.branch ?? '',
+      language: s.language, passed: s.passed ?? null, total: s.total ?? null, submittedAt: s.createdAt,
+      recording: t ? { activeMs: t.activeMs, typed: t.typed, pasted: t.pasted, pastedPct: pct(t.pasted, t.typed + t.pasted), pastes: t.pastes, largestPaste: t.largestPaste } : null,
+    };
+  });
+  rows.sort((a, b) => (b.recording?.pastedPct ?? -1) - (a.recording?.pastedPct ?? -1) || a.name.localeCompare(b.name));
+  res.json({ question: { id: String(qid), title: title(q), topic: q.category ?? '', round: q.round }, submissions: rows });
+}));
+
+/** The edit timeline behind one submission, up to the moment it was submitted. */
+codeCheckRoutes.get('/questions/:id/replay', asyncHandler(async (req, res) => {
+  const qid = oid(req.params.id);
+  const sid = oid(req.query.submission);
+  if (!qid || !sid) return res.status(404).json({ error: 'not_found' });
+  const db = await getDb();
+  const q = await questionFor(db, qid);
+  if (!q) return res.status(404).json({ error: 'not_found' });
+  const sub = await db.collection('codeSubmissions').findOne({ _id: sid, questionId: qid });
+  if (!sub) return res.status(404).json({ error: 'not_found' });
+  const user = await db.collection('users').findOne({ _id: sub.userId, role: 'candidate', ...(req.orgId ? { orgId: oid(req.orgId) } : { demo: { $ne: true } }) }, { projection: { displayName: 1, email: 1, department: 1 } });
+  if (!user) return res.status(404).json({ error: 'not_found' });
+  const chunks = await db.collection('codeReplays').find({ sessionId: sub.sessionId, questionId: qid, language: sub.language }).project({ start: 1, seq: 1, events: 1 }).toArray();
+  const { events } = buildTimeline(chunks, { until: sub.createdAt });
+  res.json({
+    question: { id: String(qid), title: title(q) },
+    student: { name: user.displayName ?? '', email: user.email, branch: user.department ?? '' },
+    submission: { submissionId: String(sub._id), language: sub.language, code: sub.code ?? '', passed: sub.passed ?? null, total: sub.total ?? null, submittedAt: sub.createdAt },
+    recorded: events.length > 0,
+    summary: summarize(events, sub.code ?? ''),
+    events: events.map((e) => [e.at, e.from, e.to, e.text, e.kind]),
+  });
 }));

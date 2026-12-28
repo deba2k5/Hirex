@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, CheckCircle2, FileCode2, GitCompareArrows, Loader, ShieldAlert, ShieldCheck } from 'lucide-react';
-import { codeChecksApi, MATCH, type CodeQuestion, type PairDetail, type QuestionCheck, type SimilarPair } from '@/lib/codeChecks';
+import { ArrowLeft, CheckCircle2, FileCode2, GitCompareArrows, History, Loader, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { codeChecksApi, duration, MATCH, replayApi, type CodeQuestion, type PairDetail, type QuestionCheck, type SimilarPair, type SubmissionRow } from '@/lib/codeChecks';
+import CodeReplay from './CodeReplay';
 import { placementApi } from '@/lib/placement';
 
 const field = 'h-10 rounded-xl border border-white/10 bg-ink-950/70 px-3 text-[.85rem] text-ivory outline-none focus:border-volt/60';
@@ -15,16 +16,23 @@ function ReviewBadge({ review }: { review: SimilarPair['review'] }) {
     : <span className="inline-flex items-center gap-1 rounded-full border border-volt/40 bg-volt/10 px-2 py-0.5 text-[.7rem] text-volt"><ShieldCheck className="h-3 w-3" /> Cleared</span>;
 }
 
+function ReplayButton({ onClick }: { onClick: () => void }) {
+  return <button onClick={onClick} className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-white/15 px-3 text-[.75rem] text-white/75 hover:border-white/30 hover:text-ivory"><History className="h-3.5 w-3.5" /> Replay</button>;
+}
+
 /** One program with its line numbers; lines shared with the other program are highlighted. */
-function CodePane({ side, label }: { side: PairDetail['a']; label: string }) {
+function CodePane({ side, label, onReplay }: { side: PairDetail['a']; label: string; onReplay: () => void }) {
   const lines = side.code.replace(/\r\n?/g, '\n').split('\n');
   const marked = new Set(side.matchedLines);
   return (
     <div className="min-w-0 rounded-2xl border border-white/[.08] bg-ink-900/70">
-      <div className="border-b border-white/[.06] px-4 py-3">
-        <p className="sx-eyebrow text-[.58rem] text-white/40">{label}</p>
-        <p className="text-[.92rem] text-ivory">{side.name || side.email}</p>
-        <p className="text-[.72rem] text-white/45">{[side.email, side.branch, side.language, tests(side), when(side.submittedAt)].filter(Boolean).join(' · ')}</p>
+      <div className="flex items-start justify-between gap-3 border-b border-white/[.06] px-4 py-3">
+        <div className="min-w-0">
+          <p className="sx-eyebrow text-[.58rem] text-white/40">{label}</p>
+          <p className="text-[.92rem] text-ivory">{side.name || side.email}</p>
+          <p className="text-[.72rem] text-white/45">{[side.email, side.branch, side.language, tests(side), when(side.submittedAt)].filter(Boolean).join(' · ')}</p>
+        </div>
+        <ReplayButton onClick={onReplay} />
       </div>
       <pre className="max-h-[60vh] overflow-auto py-2 text-[.76rem] leading-[1.55]" aria-label={`${label} code`}>
         <code>
@@ -49,6 +57,7 @@ function PairView({ questionId, pair, onBack, onDecided }: { questionId: string;
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState<'' | 'confirmed' | 'cleared'>('');
   const [error, setError] = useState('');
+  const [replay, setReplay] = useState<string | null>(null);
   const load = useCallback(() => codeChecksApi.pair(questionId, pair.a.submissionId, pair.b.submissionId).then(setData).catch((e) => setError(errText(e, 'Could not load the pair.'))), [questionId, pair]);
   useEffect(() => { void load(); }, [load]);
 
@@ -83,8 +92,8 @@ function PairView({ questionId, pair, onBack, onDecided }: { questionId: string;
           </section>
 
           <div className="grid gap-4 lg:grid-cols-2">
-            <CodePane side={data.a} label="Student A" />
-            <CodePane side={data.b} label="Student B" />
+            <CodePane side={data.a} label="Student A" onReplay={() => setReplay(data.a.submissionId)} />
+            <CodePane side={data.b} label="Student B" onReplay={() => setReplay(data.b.submissionId)} />
           </div>
 
           <section className="rounded-2xl border border-white/[.08] bg-ink-900/70 p-5">
@@ -101,6 +110,48 @@ function PairView({ questionId, pair, onBack, onDecided }: { questionId: string;
           </section>
         </>
       )}
+      {replay && <CodeReplay questionId={questionId} submissionId={replay} onClose={() => setReplay(null)} />}
+    </div>
+  );
+}
+
+/** Every student's latest submission, with what their edit recording shows. */
+function SubmissionsView({ id, branch }: { id: string; branch: string }) {
+  const [rows, setRows] = useState<SubmissionRow[] | null>(null);
+  const [error, setError] = useState('');
+  const [replay, setReplay] = useState<string | null>(null);
+  useEffect(() => { replayApi.submissions(id, branch || undefined).then((d) => setRows(d.submissions)).catch((e) => setError(errText(e, 'Could not load submissions.'))); }, [id, branch]);
+  if (!rows) return error ? <p role="alert" className="text-sm text-red-200">{error}</p> : <div className="flex justify-center py-12 text-white/50"><Loader className="h-5 w-5 animate-spin" /></div>;
+  return (
+    <div className="overflow-x-auto rounded-2xl border border-white/[.08] bg-ink-900/70 p-4">
+      <p className="mb-3 text-[.75rem] text-white/45">Sorted by how much of each answer was pasted in. Pasting is not wrong in itself (moving your own code, the starter template), so replay before deciding.</p>
+      <table className="w-full min-w-[760px] text-left text-[.82rem]">
+        <thead className="text-[.72rem] text-white/40">
+          <tr><th className="py-2 pr-3 font-normal">Student</th><th className="py-2 pr-3 font-normal">Tests</th><th className="py-2 pr-3 font-normal">Time writing</th><th className="w-[22%] py-2 pr-3 font-normal">Pasted</th><th className="py-2 pr-3 font-normal">Large pastes</th><th className="py-2 font-normal"><span className="sr-only">Replay</span></th></tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.submissionId} className="border-t border-white/[.06]">
+              <td className="py-2.5 pr-3"><p className="text-ivory">{r.name || r.email}</p><p className="text-[.72rem] text-white/40">{[r.branch, r.language, when(r.submittedAt)].filter(Boolean).join(' · ')}</p></td>
+              <td className="sx-mono pr-3 text-white/70">{r.total ? `${r.passed}/${r.total}` : '—'}</td>
+              {r.recording ? (
+                <>
+                  <td className="sx-mono pr-3 text-white/70">{duration(r.recording.activeMs)}</td>
+                  <td className="pr-3">
+                    <div className="flex items-center gap-2">
+                      <div className="h-2 flex-1 overflow-hidden rounded-full bg-white/[.06]"><div className="h-full rounded-full bg-signal-amber" style={{ width: `${r.recording.pastedPct}%` }} /></div>
+                      <span className="sx-mono w-10 text-right text-ivory">{r.recording.pastedPct}%</span>
+                    </div>
+                  </td>
+                  <td className="sx-mono pr-3 text-white/70">{r.recording.pastes}{r.recording.largestPaste >= 40 ? <span className="text-white/40"> · max {r.recording.largestPaste}</span> : ''}</td>
+                </>
+              ) : <td colSpan={3} className="pr-3 text-[.75rem] text-white/40">No recording</td>}
+              <td className="text-right"><ReplayButton onClick={() => setReplay(r.submissionId)} /></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {replay && <CodeReplay questionId={id} submissionId={replay} onClose={() => setReplay(null)} />}
     </div>
   );
 }
@@ -110,6 +161,7 @@ function QuestionView({ id, branch, onBack }: { id: string; branch: string; onBa
   const [error, setError] = useState('');
   const [open, setOpen] = useState<SimilarPair | null>(null);
   const [show, setShow] = useState<'all' | 'open'>('all');
+  const [mode, setMode] = useState<'pairs' | 'submissions'>('pairs');
   const load = useCallback(() => codeChecksApi.question(id, branch || undefined).then(setData).catch((e) => setError(errText(e, 'Could not run the check.'))), [id, branch]);
   useEffect(() => { void load(); }, [load]);
   const pairs = useMemo(() => (data ? data.pairs.filter((p) => show === 'all' || !p.review) : []), [data, show]);
@@ -127,12 +179,17 @@ function QuestionView({ id, branch, onBack }: { id: string; branch: string; onBa
               {data.compared} final submissions compared{data.languages.length ? ` (${data.languages.join(', ')})` : ''}; only pairs in the same language, from different students. {data.tooShort > 0 && `${data.tooShort} too short to compare reliably. `}Pairs from {data.thresholds.report}% are listed: {data.thresholds.medium}% and up is medium, {data.thresholds.high}% and up is high.
             </p>
           </section>
-          <div className="flex items-center gap-1.5">
-            {([['all', `All pairs · ${data.pairs.length}`], ['open', `Not reviewed · ${data.pairs.filter((p) => !p.review).length}`]] as const).map(([k, l]) => (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <div className="mr-3 flex rounded-full border border-white/10 p-0.5" role="group" aria-label="View">
+              {([['pairs', 'Similar pairs'], ['submissions', 'All submissions']] as const).map(([k, l]) => (
+                <button key={k} aria-pressed={mode === k} onClick={() => setMode(k)} className={`rounded-full px-3 py-1 text-[.75rem] ${mode === k ? 'bg-white/10 text-ivory' : 'text-white/55 hover:text-ivory'}`}>{l}</button>
+              ))}
+            </div>
+            {mode === 'pairs' && ([['all', `All pairs · ${data.pairs.length}`], ['open', `Not reviewed · ${data.pairs.filter((p) => !p.review).length}`]] as const).map(([k, l]) => (
               <button key={k} aria-pressed={show === k} onClick={() => setShow(k)} className={`rounded-full border px-3 py-1 text-[.75rem] ${show === k ? 'border-volt/50 bg-volt/15 text-volt' : 'border-white/10 text-white/60 hover:text-ivory'}`}>{l}</button>
             ))}
           </div>
-          {pairs.length === 0 ? (
+          {mode === 'submissions' ? <SubmissionsView id={id} branch={branch} /> : pairs.length === 0 ? (
             <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-white/10 p-10 text-center">
               <ShieldCheck className="h-8 w-8 text-volt/60" />
               <p className="text-[.9rem] text-white/60">{data.pairs.length ? 'Every pair has been reviewed.' : `No pairs share ${data.thresholds.report}% or more of their structure.`}</p>
@@ -188,7 +245,7 @@ export default function CodeChecksPanel() {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <p className="max-w-2xl text-[.85rem] text-white/50">Each coding question's final submissions are compared pair by pair. Renaming variables, reformatting or changing comments does not hide a copy. Nothing is flagged until you confirm a match.</p>
+        <p className="max-w-2xl text-[.85rem] text-white/50">Each coding question's final submissions are compared pair by pair. Renaming variables, reformatting or changing comments does not hide a copy. Replay any submission to see how it was written. Nothing is flagged until you confirm a match.</p>
         {branches.length > 0 && (
           <label className="text-[.7rem] text-white/45">Department
             <select value={branch} onChange={(e) => setBranch(e.target.value)} className={`${field} mt-1 block w-44`}>
@@ -209,14 +266,14 @@ export default function CodeChecksPanel() {
           <ul className="grid gap-3 md:grid-cols-2">
             {list.map((q) => (
               <li key={q.id}>
-                <button onClick={() => setOpenId(q.id)} disabled={q.students < 2} className="w-full rounded-2xl border border-white/[.08] bg-ink-900/70 p-5 text-left transition hover:border-white/20 disabled:cursor-not-allowed disabled:opacity-60">
+                <button onClick={() => setOpenId(q.id)} className="w-full rounded-2xl border border-white/[.08] bg-ink-900/70 p-5 text-left transition hover:border-white/20">
                   <p className="sx-eyebrow text-[.6rem] text-volt">{q.topic || 'Coding'}</p>
                   <p className="mt-1 text-[1rem] text-ivory">{q.title}</p>
                   <p className="mt-3 text-[.78rem] text-white/55">
                     <span className="sx-mono text-ivory">{q.students}</span> student{q.students === 1 ? '' : 's'} · last {when(q.lastSubmittedAt)}
                     {(q.reviewed.confirmed || q.reviewed.cleared) ? ` · ${q.reviewed.confirmed ?? 0} confirmed, ${q.reviewed.cleared ?? 0} cleared` : ''}
                   </p>
-                  {q.students < 2 && <p className="mt-1 text-[.72rem] text-white/40">Needs two students to compare.</p>}
+                  {q.students < 2 && <p className="mt-1 text-[.72rem] text-white/40">One student so far: replay only, nothing to compare.</p>}
                 </button>
               </li>
             ))}

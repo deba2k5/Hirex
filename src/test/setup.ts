@@ -2,6 +2,25 @@ import '@testing-library/jest-dom/vitest';
 import { afterEach, vi } from 'vitest';
 import { cleanup } from '@testing-library/react';
 
+// Node 25+ has its own global localStorage, unusable unless Node starts with --localstorage-file, and it hides
+// jsdom's. Give the tests a working in-memory one.
+for (const name of ['localStorage', 'sessionStorage'] as const) {
+  let works = false;
+  try { works = typeof globalThis[name]?.clear === 'function'; } catch { /* a getter that throws */ }
+  if (works) continue;
+  const m = new Map<string, string>();
+  const store: Storage = {
+    getItem: (k) => (m.has(k) ? m.get(k)! : null),
+    setItem: (k, v) => { m.set(k, String(v)); },
+    removeItem: (k) => { m.delete(k); },
+    clear: () => m.clear(),
+    key: (i) => [...m.keys()][i] ?? null,
+    get length() { return m.size; },
+  };
+  Object.defineProperty(globalThis, name, { configurable: true, value: store });
+  Object.defineProperty(window, name, { configurable: true, value: store });
+}
+
 afterEach(() => {
   cleanup();
   localStorage.clear();

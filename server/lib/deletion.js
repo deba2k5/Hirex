@@ -2,7 +2,7 @@
 // A new collection that stores a sessionId must be added here, or its rows outlive the candidate.
 export const SESSION_COLLECTIONS = [
   'examResponses', 'candidateCvs', 'violations', 'speakingRecordings', 'voiceInterviewResponses',
-  'faceGateAttempts', 'questionBank', 'codeSubmissions', 'codeAssist', 'reviewRequests', 'assistiveEvents',
+  'faceGateAttempts', 'questionBank', 'codeSubmissions', 'codeReplays', 'codeAssist', 'reviewRequests', 'assistiveEvents',
 ];
 
 /** Deletes a stored file; one that is already gone is fine, so an interrupted deletion can be retried. */
