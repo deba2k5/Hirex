@@ -16,11 +16,15 @@ import {
   EXAM_TYPES, drainOutbox, enqueueExamMail, enqueueRaw, examEnd, examPhase, isAssigned, portalUrl, recipientsFor, runDueJobs, tickInBackground,
 } from '../lib/scheduler.js';
 import { examSessions } from '../lib/metrics.js';
+import { recordAudit } from '../lib/audit.js';
+import { accommodationDto, personalDeadline, readAccommodation, refreshKeyReveal } from '../lib/accommodations.js';
 import { log } from '../lib/logger.js';
 import { GATE_PENDING, rejoinStatus, scheduledFaceGateOn } from '../lib/faceGate.js';
 import { examScope, recruiterScope, studentScope } from '../lib/orgs.js';
-import { recordAudit } from '../lib/audit.js';
-import { accommodationDto, personalDeadline, readAccommodation, refreshKeyReveal } from '../lib/accommodations.js';
+
+const oid = (v) => (ObjectId.isValid(String(v)) ? new ObjectId(String(v)) : null);
+const DONE = ['submitted', 'auto_submitted'];
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 // what an exam audit event records about it: schedule and audience, never questions or keys
 const auditView = (e) => ({
@@ -29,10 +33,6 @@ const auditView = (e) => ({
   questionCount: e.questionCount,
 });
 const examTarget = (e) => ({ type: 'exam', id: e._id, label: e.title });
-
-const oid = (v) => (ObjectId.isValid(String(v)) ? new ObjectId(String(v)) : null);
-const DONE = ['submitted', 'auto_submitted'];
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function validTimezone(tz) {
   if (typeof tz !== 'string' || !tz) return 'UTC';

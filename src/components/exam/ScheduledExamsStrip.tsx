@@ -157,8 +157,8 @@ const ScheduledExamsStrip = ({ onSessionReady, onOpenReport }: Props) => {
                   </>
                 ) : phase === 'upcoming' ? (
                   <>
-                    <p className="text-[.8rem] text-white/55">Opens in <span className="font-mono text-lg text-ivory">{countdown(s - serverNow)}</span></p>
-                    <button disabled className="inline-flex h-11 items-center gap-2 rounded-full border border-white/10 px-5 text-[.82rem] text-white/55"><Lock className="h-4 w-4" /> Opens at {fmtTime(e.startAt)}</button>
+                    <p className="text-[.8rem] text-white/45">Opens in <span className="font-mono text-lg text-ivory">{countdown(s - serverNow)}</span></p>
+                    <button disabled className="inline-flex h-11 items-center gap-2 rounded-full border border-white/10 px-5 text-[.82rem] text-white/40"><Lock className="h-4 w-4" /> Opens at {fmtTime(e.startAt)}</button>
                   </>
                 ) : phase === 'live' ? (
                   lateClosed ? (
